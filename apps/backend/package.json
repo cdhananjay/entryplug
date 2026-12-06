@@ -4,18 +4,24 @@
   "scripts": {
     "dev": "bun --watch src/server.ts",
     "start": "bun src/server.ts",
-    "typecheck": "bun check"
+    "typecheck": "bun check",
+    "db-push" : "bun x drizzle-kit push"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.29",
     "@event-management/shared": "workspace:*",
+    "@neondatabase/serverless": "^1.2.2",
     "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^1.0.0-rc.6",
     "express": "^5.1.0"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "@types/express": "^5.0.0",
     "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "drizzle-kit": "^1.0.0-rc.6",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.0"
   },
   "module": "index.ts",
