@@ -19,7 +19,7 @@ export async function createTicketType(req: AuthRequest, res: Response) {
 		.select()
 		.from(event)
 		.where(eq(event.id, req.body.eventId) && eq(event.adminId, req.user.id));
-	if (!reqEvent) return res.status(StatusCodes.NOT_FOUND);
+	if (reqEvent.length === 0) return res.status(StatusCodes.NOT_FOUND);
 	const createdTicketType = await db.insert(ticketType).values({
 		eventId: req.body.eventId,
 		name: req.body.name,
@@ -47,7 +47,7 @@ export async function updateTicketTypeByEventIdNTicketId(
 		.select()
 		.from(event)
 		.where(eq(event.id, Number(eventId)) && eq(event.adminId, req.user.id));
-	if (!reqEvent) return res.status(StatusCodes.NOT_FOUND);
+	if (reqEvent.length === 0) return res.status(StatusCodes.NOT_FOUND);
 	const updatedTicket = await db
 		.update(ticketType)
 		.set({
@@ -67,13 +67,14 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 			eq(eventStaff.eventId, Number(eventId)) &&
 				eq(eventStaff.userId, req.user.id),
 		);
-	if (!reqEvent) return res.status(StatusCodes.UNAUTHORIZED);
+	if (reqEvent.length === 0) return res.status(StatusCodes.UNAUTHORIZED);
 	const reqTicket = await db
 		.select()
 		.from(ticket)
 		.where(eq(ticket.id, Number(ticketId)));
-	if (reqTicket.length <= 0) return res.status(StatusCodes.NOT_FOUND);
-	if (reqTicket[0]?.isUsed)
+	if (reqTicket.length === 0 || !reqTicket[0])
+		return res.status(StatusCodes.NOT_FOUND);
+	if (reqTicket[0].isUsed)
 		return res.status(StatusCodes.BAD_REQUEST).json({
 			message: `Ticket already used on ${reqTicket[0].usedAt?.toString()}`,
 		});

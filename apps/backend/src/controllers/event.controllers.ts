@@ -7,7 +7,6 @@ import type { AuthRequest } from "../types/express";
 
 export async function getAllEvents(_req: Request, res: Response) {
 	const reqEvent = await db.select().from(event);
-	if (reqEvent == null) return res.status(StatusCodes.NOT_FOUND);
 	return res.status(StatusCodes.OK).json(reqEvent);
 }
 
@@ -16,7 +15,6 @@ export async function getEventByAdminId(req: AuthRequest, res: Response) {
 		.select()
 		.from(event)
 		.where(eq(event.adminId, req.user.id));
-	if (reqEvent == null) return res.status(StatusCodes.NOT_FOUND);
 	return res.status(StatusCodes.OK).json(reqEvent);
 }
 
@@ -35,7 +33,7 @@ export async function getEventByStaffId(req: AuthRequest, res: Response) {
 export async function getEventById(req: Request, res: Response) {
 	const id = Number(req.params.id);
 	const reqEvent = await db.select().from(event).where(eq(event.id, id));
-	if (reqEvent == null) return res.status(StatusCodes.NOT_FOUND);
+	if (reqEvent.length === 0) return res.status(StatusCodes.NOT_FOUND);
 	return res.status(StatusCodes.OK).json(reqEvent);
 }
 
@@ -71,7 +69,7 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 		.select()
 		.from(event)
 		.where(eq(event.id, Number(eventId) && eq(event.adminId, req.user.id)));
-	if (!reqEvent) return res.status(StatusCodes.UNAUTHORIZED);
+	if (reqEvent.length === 0) return res.status(StatusCodes.UNAUTHORIZED);
 	const preExisting = await db
 		.select()
 		.from(eventStaff)
