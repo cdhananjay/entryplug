@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Card,
   CardContent,
@@ -13,14 +14,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { getStoredRole, setStoredRole, ROLE_LABELS } from "@/lib/auth";
 
-type Mode = "signIn" | "signUp";
+type Role = "attendee" | "staff" | "organizer";
 
 export default function LoginPage() {
-  const [mode, setMode] = useState<Mode>("signIn");
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
+  const [role, setRole] = useState<Role>(getStoredRole() ?? "attendee");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -29,17 +31,12 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      if (mode === "signIn") {
-        await authClient.signIn.email({
-          email,
-          password,
-        });
+      await authClient.signIn.email({ email, password });
+      setStoredRole(role);
+      if (role === "attendee") {
+        router.push("/events");
       } else {
-        await authClient.signUp.email({
-          email,
-          password,
-          name,
-        });
+        router.push("/dashboard");
       }
     } catch (err) {
       setError(
@@ -54,13 +51,9 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
-          <CardTitle>
-            {mode === "signIn" ? "Sign in" : "Create account"}
-          </CardTitle>
+          <CardTitle>Sign in</CardTitle>
           <CardDescription>
-            {mode === "signIn"
-              ? "Enter your email and password to sign in."
-              : "Join us today. Enter your details below to get started."}
+            Enter your email and password to sign in.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -70,20 +63,6 @@ export default function LoginPage() {
             </div>
           )}
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === "signUp" && (
-              <div className="space-y-2">
-                <Label htmlFor="name">Full name</Label>
-                <Input
-                  id="name"
-                  name="name"
-                  type="text"
-                  placeholder="Jane Doe"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                />
-              </div>
-            )}
             <div className="space-y-2">
               <Label htmlFor="email">Email address</Label>
               <Input
@@ -108,25 +87,40 @@ export default function LoginPage() {
                 required
               />
             </div>
+            <div className="space-y-2">
+              <Label>Role</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                  <label
+                    key={value}
+                    htmlFor={`role-${value}`}
+                    className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm cursor-pointer transition-colors hover:bg-muted/50"
+                  >
+                    <Input
+                      id={`role-${value}`}
+                      type="radio"
+                      name="role"
+                      value={value}
+                      checked={role === value}
+                      onChange={() => setRole(value as Role)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading
-                ? "Loading..."
-                : mode === "signIn"
-                  ? "Sign in"
-                  : "Create account"}
+              {loading ? "Loading..." : "Sign in"}
             </Button>
           </form>
         </CardContent>
-        <CardFooter className="flex flex-col space-y-2 sm:flex-row sm:justify-between sm:items-center">
-          <Button
-            variant="outline"
-            onClick={() => setMode(mode === "signIn" ? "signUp" : "signIn")}
-            className="w-full sm:w-auto"
+        <CardFooter className="flex items-center justify-center">
+          <a
+            href="/signup"
+            className="text-sm text-primary underline-offset-4 hover:underline"
           >
-            {mode === "signIn"
-              ? "Create an account"
-              : "Already have an account? Sign in"}
-          </Button>
+            Create an account
+          </a>
         </CardFooter>
       </Card>
     </div>

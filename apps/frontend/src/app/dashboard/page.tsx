@@ -1,0 +1,391 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+import { authClient } from "@/lib/auth-client";
+import { eventsApi, type Event } from "@/lib/api";
+import { getStoredRole, type Role } from "@/lib/auth";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
+export default function DashboardPage() {
+  const router = useRouter();
+  const { data: session, isPending: isLoading } = authClient.useSession();
+  const role = getStoredRole() as Role;
+  const isOrganizer = role === "organizer";
+
+  const [events, setEvents] = useState<Event[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editForm, setEditForm] = useState<{
+    name: string;
+    dateTime: string;
+    venue: string;
+    salesEndDay: string;
+  } | null>(null);
+
+  const [createForm, setCreateForm] = useState({
+    name: "",
+    dateTime: "",
+    venue: "",
+    sales_end_day: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadEvents = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = isOrganizer
+        ? await eventsApi.adminList()
+        : await eventsApi.staffList();
+      setEvents(data ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load events");
+    } finally {
+      setLoading(false);
+    }
+  }, [isOrganizer]);
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (!session) {
+      router.push("/login");
+      return;
+    }
+    loadEvents();
+  }, [isLoading, session, router, loadEvents]);
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
+    setSubmitting(true);
+    try {
+      await eventsApi.create({
+        name: createForm.name,
+        dateTime: createForm.dateTime,
+        venue: createForm.venue,
+        sales_end_day: createForm.sales_end_day,
+      });
+      setCreateForm({ name: "", dateTime: "", venue: "", sales_end_day: "" });
+      setSuccess("Event created");
+      await loadEvents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create event");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editForm || editingId === null) return;
+    setError(null);
+    setSuccess(null);
+    setSubmitting(true);
+    try {
+      await eventsApi.update(editingId, {
+        name: editForm.name,
+        dateTime: editForm.dateTime,
+        venue: editForm.venue,
+        salesEndDay: editForm.salesEndDay,
+      });
+      setEditingId(null);
+      setEditForm(null);
+      setSuccess("Event updated");
+      await loadEvents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update event");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRemove(id: number) {
+    if (!window.confirm("Delete this event?")) return;
+    setError(null);
+    setSuccess(null);
+    setSubmitting(true);
+    try {
+      await eventsApi.remove(id);
+      setSuccess("Event deleted");
+      await loadEvents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete event");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const datetimeInput = (iso: string | undefined) => (iso ?? "").slice(0, 16);
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px]">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl px-6 py-8">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="text-muted-foreground">
+            {isOrganizer ? "Organizer (Admin)" : "Staff"} view
+          </p>
+        </div>
+        {session && (
+          <span className="text-xs font-medium px-2 py-1 rounded-full border border-muted-foreground/30 text-muted-foreground">
+            {String(session?.user?.email ?? "")}
+          </span>
+        )}
+      </div>
+
+      {error && (
+        <div className="mb-4 rounded-md border border-red-500 bg-red-50 p-3 text-red-700 text-sm">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="mb-4 rounded-md border border-green-500 bg-green-50 p-3 text-green-700 text-sm">
+          {success}
+        </div>
+      )}
+
+      {isOrganizer && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Create event</CardTitle>
+          </CardHeader>
+          <form onSubmit={handleCreate}>
+            <CardContent className="grid gap-4 md:grid-cols-4">
+              <div className="col-span-4 md:col-span-2">
+                <Label htmlFor="create-name">Name</Label>
+                <Input
+                  id="create-name"
+                  value={createForm.name}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, name: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-2 md:col-span-1">
+                <Label htmlFor="create-dateTime">Date & time</Label>
+                <Input
+                  id="create-dateTime"
+                  type="datetime-local"
+                  value={createForm.dateTime}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, dateTime: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-4 md:col-span-2">
+                <Label htmlFor="create-venue">Venue</Label>
+                <Input
+                  id="create-venue"
+                  value={createForm.venue}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, venue: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-2 md:col-span-1">
+                <Label htmlFor="create-sales_end_day">Sales end day</Label>
+                <Input
+                  id="create-sales_end_day"
+                  type="datetime-local"
+                  value={createForm.sales_end_day}
+                  onChange={(e) =>
+                    setCreateForm({
+                      ...createForm,
+                      sales_end_day: e.target.value,
+                    })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-4 md:col-span-2 flex items-end gap-2">
+                <Button type="submit" disabled={submitting} className="w-full">
+                  Create event
+                </Button>
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() =>
+                    setCreateForm({
+                      name: "",
+                      dateTime: "",
+                      venue: "",
+                      sales_end_day: "",
+                    })
+                  }
+                  disabled={submitting}
+                >
+                  Reset
+                </Button>
+              </div>
+            </CardContent>
+          </form>
+        </Card>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {events.map((event) => (
+          <Card key={event.id} className="flex flex-col h-full">
+            <CardHeader>
+              <CardTitle>{event.name}</CardTitle>
+              <CardDescription>
+                {new Date(event.dateTime).toLocaleString()}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <p className="text-sm">
+                <span className="font-medium">Venue:</span> {event.venue}
+              </p>
+              <p className="text-sm">
+                <span className="font-medium">Sales end day:</span>{" "}
+                {new Date(event.salesEndDay).toLocaleString()}
+              </p>
+            </CardContent>
+            <CardFooter className="flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push(`/events/${event.id}`)}
+              >
+                Details
+              </Button>
+              {isOrganizer && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setEditingId(event.id);
+                      setEditForm({
+                        name: event.name,
+                        dateTime: datetimeInput(event.dateTime),
+                        venue: event.venue,
+                        salesEndDay: datetimeInput(event.salesEndDay),
+                      });
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => handleRemove(event.id)}
+                    disabled={submitting}
+                  >
+                    Delete
+                  </Button>
+                </>
+              )}
+            </CardFooter>
+          </Card>
+        ))}
+        {events.length === 0 && !loading && (
+          <div className="col-span-full text-center py-12 text-muted-foreground">
+            No events found.
+          </div>
+        )}
+      </div>
+
+      {isOrganizer && editingId !== null && editForm !== null && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Edit event</CardTitle>
+          </CardHeader>
+          <form onSubmit={handleUpdate}>
+            <CardContent className="grid gap-4 md:grid-cols-4">
+              <div className="col-span-4 md:col-span-2">
+                <Label htmlFor="edit-name">Name</Label>
+                <Input
+                  id="edit-name"
+                  value={editForm.name}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, name: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-2 md:col-span-1">
+                <Label htmlFor="edit-dateTime">Date & time</Label>
+                <Input
+                  id="edit-dateTime"
+                  type="datetime-local"
+                  value={editForm.dateTime}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, dateTime: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-4 md:col-span-2">
+                <Label htmlFor="edit-venue">Venue</Label>
+                <Input
+                  id="edit-venue"
+                  value={editForm.venue}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, venue: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-2 md:col-span-1">
+                <Label htmlFor="edit-salesEndDay">Sales end day</Label>
+                <Input
+                  id="edit-salesEndDay"
+                  type="datetime-local"
+                  value={editForm.salesEndDay}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, salesEndDay: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-4 md:col-span-2 flex items-end gap-2">
+                <Button type="submit" disabled={submitting} className="w-full">
+                  Save changes
+                </Button>
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() => {
+                    setEditingId(null);
+                    setEditForm(null);
+                  }}
+                  disabled={submitting}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </CardContent>
+          </form>
+        </Card>
+      )}
+    </div>
+  );
+}
