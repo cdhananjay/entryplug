@@ -23,6 +23,28 @@ export type UpdateEventInput = {
   salesEndDay: string;
 };
 
+export type TicketType = {
+  id: number;
+  name: string;
+  price: string;
+  totalAvailable: number;
+  totalSold: number;
+  eventId: number;
+};
+
+export type CreateTicketTypeInput = {
+  eventId: number;
+  name: string;
+  price: string;
+  totalAvailable: number;
+  totalSold?: number;
+};
+
+export type UpdateTicketTypeInput = {
+  name: string;
+  price: string;
+};
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -76,4 +98,28 @@ export const eventsApi = {
     }),
   adminList: () => request<Event[]>("/event/admin"),
   staffList: () => request<Event[]>("/event/staff"),
+};
+
+export const ticketsApi = {
+  getTypesByEvent: (eventId: number) =>
+    request<TicketType[]>(`/ticket/${eventId}`),
+  createType: (body: CreateTicketTypeInput) =>
+    request<unknown>("/ticket/", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateType: (
+    eventId: number,
+    ticketId: number,
+    body: UpdateTicketTypeInput,
+  ) => {
+    const params = new URLSearchParams({
+      eventId: String(eventId),
+      ticketId: String(ticketId),
+    });
+    return request<unknown>(`/ticket/?${params.toString()}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  },
 };

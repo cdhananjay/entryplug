@@ -1,15 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-
-import { authClient } from "@/lib/auth-client";
-import { eventsApi, type Event } from "@/lib/api";
-import { getStoredRole, type Role } from "@/lib/auth";
-
+import { useCallback, useEffect, useState } from "react";
+import { EditTicketTypeForm } from "@/components/edit-ticket-type-form";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
@@ -18,6 +12,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { type Event, eventsApi, type TicketType, ticketsApi } from "@/lib/api";
+import { getStoredRole, type Role } from "@/lib/auth";
+import { authClient } from "@/lib/auth-client";
+import { formatPrice } from "@/lib/utils";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -46,6 +46,16 @@ export default function DashboardPage() {
   });
   const [submitting, setSubmitting] = useState(false);
 
+  const [ticketEventId, setTicketEventId] = useState<number | null>(null);
+  const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [editingTicketId, setEditingTicketId] = useState<number | null>(null);
+  const [ticketForm, setTicketForm] = useState({
+    name: "",
+    price: "",
+    totalAvailable: "",
+  });
+
   const loadEvents = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -61,6 +71,21 @@ export default function DashboardPage() {
     }
   }, [isOrganizer]);
 
+  const loadTicketTypes = useCallback(async (eventId: number) => {
+    setTicketsLoading(true);
+    try {
+      const data = await ticketsApi.getTypesByEvent(eventId);
+      setTicketTypes(data ?? []);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to load ticket types",
+      );
+      setTicketTypes([]);
+    } finally {
+      setTicketsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (isLoading) return;
     if (!session) {
@@ -69,6 +94,12 @@ export default function DashboardPage() {
     }
     loadEvents();
   }, [isLoading, session, router, loadEvents]);
+
+  useEffect(() => {
+    if (!isOrganizer || ticketEventId === null) return;
+    setEditingTicketId(null);
+    loadTicketTypes(ticketEventId);
+  }, [isOrganizer, ticketEventId, loadTicketTypes]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -123,10 +154,59 @@ export default function DashboardPage() {
     setSubmitting(true);
     try {
       await eventsApi.remove(id);
+      if (ticketEventId === id) {
+        setTicketEventId(null);
+        setTicketTypes([]);
+        setEditingTicketId(null);
+      }
       setSuccess("Event deleted");
       await loadEvents();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete event");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleCreateTicketType(e: React.FormEvent) {
+    e.preventDefault();
+    if (ticketEventId === null) return;
+
+    const trimmedName = ticketForm.name.trim();
+    const trimmedPrice = ticketForm.price.trim();
+    const parsedPrice = Number(trimmedPrice);
+    const totalAvailable = Number(ticketForm.totalAvailable);
+
+    if (
+      !trimmedName ||
+      !trimmedPrice ||
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice < 0 ||
+      !Number.isInteger(totalAvailable) ||
+      totalAvailable <= 0
+    ) {
+      setError("Please enter a valid ticket type name, price, and quantity.");
+      return;
+    }
+
+    setError(null);
+    setSuccess(null);
+    setSubmitting(true);
+    try {
+      await ticketsApi.createType({
+        eventId: ticketEventId,
+        name: trimmedName,
+        price: trimmedPrice,
+        totalAvailable,
+        totalSold: 0,
+      });
+      setTicketForm({ name: "", price: "", totalAvailable: "" });
+      setSuccess("Ticket type created");
+      await loadTicketTypes(ticketEventId);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to create ticket type",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -282,6 +362,7 @@ export default function DashboardPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
+                      setTicketEventId(null);
                       setEditingId(event.id);
                       setEditForm({
                         name: event.name,
@@ -292,6 +373,23 @@ export default function DashboardPage() {
                     }}
                   >
                     Edit
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setEditingId(null);
+                      setEditForm(null);
+                      setTicketEventId(event.id);
+                      setEditingTicketId(null);
+                      setTicketForm({
+                        name: "",
+                        price: "",
+                        totalAvailable: "",
+                      });
+                    }}
+                  >
+                    Ticket types
                   </Button>
                   <Button
                     variant="destructive"
@@ -384,6 +482,161 @@ export default function DashboardPage() {
               </div>
             </CardContent>
           </form>
+        </Card>
+      )}
+
+      {isOrganizer && ticketEventId !== null && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Manage ticket types</CardTitle>
+            <CardDescription>
+              View, edit, or create ticket types for the selected event
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div>
+              <Label htmlFor="ticket-eventId">Event</Label>
+              <select
+                id="ticket-eventId"
+                value={ticketEventId}
+                onChange={(e) => setTicketEventId(Number(e.target.value))}
+                className="mt-1 flex h-10 w-full max-w-md rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                required
+              >
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="text-sm font-medium">Existing ticket types</h3>
+              {ticketsLoading ? (
+                <p className="text-sm text-muted-foreground">
+                  Loading ticket types...
+                </p>
+              ) : ticketTypes.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No ticket types yet for this event.
+                </p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {ticketTypes.map((tt) => (
+                    <div
+                      key={tt.id}
+                      className="rounded-md border border-border p-3 space-y-2"
+                    >
+                      {editingTicketId === tt.id ? (
+                        <EditTicketTypeForm
+                          eventId={ticketEventId}
+                          ticketType={tt}
+                          onSaved={async () => {
+                            setEditingTicketId(null);
+                            setSuccess("Ticket type updated");
+                            await loadTicketTypes(ticketEventId);
+                          }}
+                          onCancel={() => setEditingTicketId(null)}
+                        />
+                      ) : (
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <p className="font-medium text-sm">{tt.name}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {formatPrice(tt.price)} · Remaining:{" "}
+                              {Math.max(0, tt.totalAvailable - tt.totalSold)} /{" "}
+                              {tt.totalAvailable} · Sold: {tt.totalSold}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditingTicketId(tt.id)}
+                          >
+                            Edit
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <form
+              onSubmit={handleCreateTicketType}
+              className="border-t border-border pt-4 grid gap-4 md:grid-cols-4"
+            >
+              <div className="col-span-4">
+                <h3 className="text-sm font-medium">Add ticket type</h3>
+              </div>
+              <div className="col-span-4 md:col-span-2">
+                <Label htmlFor="ticket-name">Ticket type name</Label>
+                <Input
+                  id="ticket-name"
+                  placeholder="e.g. VIP, General Admission"
+                  value={ticketForm.name}
+                  onChange={(e) =>
+                    setTicketForm({ ...ticketForm, name: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-2 md:col-span-1">
+                <Label htmlFor="ticket-price">Price</Label>
+                <Input
+                  id="ticket-price"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={ticketForm.price}
+                  onChange={(e) =>
+                    setTicketForm({ ...ticketForm, price: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-2 md:col-span-1">
+                <Label htmlFor="ticket-totalAvailable">Total available</Label>
+                <Input
+                  id="ticket-totalAvailable"
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder="100"
+                  value={ticketForm.totalAvailable}
+                  onChange={(e) =>
+                    setTicketForm({
+                      ...ticketForm,
+                      totalAvailable: e.target.value,
+                    })
+                  }
+                  required
+                />
+              </div>
+              <div className="col-span-4 md:col-span-2 flex items-end gap-2">
+                <Button type="submit" disabled={submitting} className="w-full">
+                  Create ticket type
+                </Button>
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() => {
+                    setTicketEventId(null);
+                    setTicketTypes([]);
+                    setEditingTicketId(null);
+                    setTicketForm({ name: "", price: "", totalAvailable: "" });
+                  }}
+                  disabled={submitting}
+                >
+                  Close
+                </Button>
+              </div>
+            </form>
+          </CardContent>
         </Card>
       )}
     </div>
