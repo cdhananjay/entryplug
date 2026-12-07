@@ -5,6 +5,7 @@ import {
 	createTicketType,
 	getTicketTypesByEventId,
 	updateTicketTypeByEventIdNTicketId,
+	validateTicket,
 } from "../controllers/ticket.controllers";
 
 const ticketRouter = Router();
@@ -17,5 +18,6 @@ ticketRouter.put(
 	isAuthenticated,
 	updateTicketTypeByEventIdNTicketId as RequestHandler,
 );
+ticketRouter.patch("/", isAuthenticated, validateTicket as RequestHandler);
 
 export { ticketRouter };

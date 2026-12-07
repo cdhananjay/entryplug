@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { db } from "../db/client";
 import { ticket, ticketType } from "../db/ticket-schema";
 import { StatusCodes } from "http-status-codes";
-import { event } from "../db/event-schema";
+import { event, eventStaff } from "../db/event-schema";
 import { eq } from "drizzle-orm";
 import type { AuthRequest } from "../types/express";
 
@@ -56,4 +56,33 @@ export async function updateTicketTypeByEventIdNTicketId(
 		})
 		.where(eq(ticketType.id, Number(ticketId)));
 	return res.status(StatusCodes.OK).json(updatedTicket);
+}
+
+export async function validateTicket(req: AuthRequest, res: Response) {
+	const { eventId, ticketId } = req.query;
+	const reqEvent = await db
+		.select()
+		.from(eventStaff)
+		.where(
+			eq(eventStaff.eventId, Number(eventId)) &&
+				eq(eventStaff.userId, req.user.id),
+		);
+	if (!reqEvent) return res.status(StatusCodes.UNAUTHORIZED);
+	const reqTicket = await db
+		.select()
+		.from(ticket)
+		.where(eq(ticket.id, Number(ticketId)));
+	if (reqTicket.length <= 0) return res.status(StatusCodes.NOT_FOUND);
+	if (reqTicket[0]?.isUsed)
+		return res.status(StatusCodes.BAD_REQUEST).json({
+			message: `Ticket already used on ${reqTicket[0].usedAt?.toString()}`,
+		});
+	await db
+		.update(ticket)
+		.set({
+			isUsed: true,
+			usedAt: new Date(),
+		})
+		.where(eq(ticket.id, Number(ticketId)));
+	return res.status(StatusCodes.OK);
 }

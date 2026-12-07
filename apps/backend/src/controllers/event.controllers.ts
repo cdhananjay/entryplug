@@ -65,6 +65,28 @@ export async function updateEventById(req: AuthRequest, res: Response) {
 	return res.status(StatusCodes.OK).json(updatedEvent);
 }
 
+export async function addStaffToEvent(req: AuthRequest, res: Response) {
+	const { eventId, staffId } = req.query;
+	const reqEvent = await db
+		.select()
+		.from(event)
+		.where(eq(event.id, Number(eventId) && eq(event.adminId, req.user.id)));
+	if (!reqEvent) return res.status(StatusCodes.UNAUTHORIZED);
+	const preExisting = await db
+		.select()
+		.from(eventStaff)
+		.where(
+			eq(eventStaff.eventId, Number(eventId)) &&
+				eq(eventStaff.userId, String(staffId)),
+		);
+	if (preExisting) return res.status(StatusCodes.NO_CONTENT);
+	await db.insert(eventStaff).values({
+		eventId: Number(eventId),
+		userId: String(staffId),
+	});
+	return res.status(StatusCodes.CREATED);
+}
+
 export async function deleteEventById(req: AuthRequest, res: Response) {
 	await db
 		.delete(event)
