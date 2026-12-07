@@ -1,12 +1,9 @@
 import { Router } from "express";
+import { checkDb, checkServer } from "../controllers/health.controllers";
 
 const healthRouter = Router();
 
-healthRouter.get("/", (_req, res) => {
-	res.json({
-		success: true,
-		message: "Backend is running!",
-	});
-});
+healthRouter.get("/", checkServer);
+healthRouter.get("/db", checkDb);
 
 export default healthRouter;
