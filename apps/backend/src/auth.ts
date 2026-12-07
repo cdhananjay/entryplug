@@ -1,23 +1,19 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { db } from "./db/client";
-import { account, session, user, verification } from "./db/schema";
+import * as schema from "./db/schema";
 import { fromNodeHeaders } from "better-auth/node";
 import { StatusCodes } from "http-status-codes";
 import type { NextFunction, Request, Response } from "express";
 
 export const auth = betterAuth({
+	trustedOrigins: [process.env.FRONTEND_URL as string],
 	emailAndPassword: {
 		enabled: true,
 	},
-	advanced: {
-		database: {
-			joins: true,
-		},
-	},
 	database: drizzleAdapter(db, {
 		provider: "pg",
-		schema: { user, session, account, verification },
+		schema,
 	}),
 });
 

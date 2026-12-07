@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import morgan from "morgan";
 
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth";
@@ -9,9 +10,18 @@ import eventRouter from "./routes/event.routes";
 
 const app = express();
 
-app.use(cors());
+app.use(morgan("dev"));
 
-app.all("/api/auth/*", toNodeHandler(auth));
+app.use(
+	cors({
+		methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+		origin: [process.env.FRONTEND_URL as string],
+		allowedHeaders: ["Content-Type", "Authorization"],
+		credentials: true,
+	}),
+);
+
+app.all("/api/auth/{*splat}", toNodeHandler(auth));
 
 app.use(express.json());
 
