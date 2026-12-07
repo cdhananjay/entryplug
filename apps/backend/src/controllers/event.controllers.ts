@@ -2,7 +2,36 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client";
 import type { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
-import { event } from "../db/event-schema";
+import { event, eventStaff } from "../db/event-schema";
+
+export async function getAllEvents(_req: Request, res: Response) {
+	const reqEvent = await db.select().from(event);
+	if (reqEvent == null) return res.status(StatusCodes.NOT_FOUND);
+	return res.status(StatusCodes.OK).json(reqEvent);
+}
+
+export async function getEventByAdminId(req: Request, res: Response) {
+	if (!req.user?.id) return res.status(StatusCodes.UNAUTHORIZED);
+	const reqEvent = await db
+		.select()
+		.from(event)
+		.where(eq(event.adminId, req.user?.id));
+	if (reqEvent == null) return res.status(StatusCodes.NOT_FOUND);
+	return res.status(StatusCodes.OK).json(reqEvent);
+}
+
+export async function getEventByStaffId(req: Request, res: Response) {
+	if (!req.user?.id) return res.status(StatusCodes.UNAUTHORIZED);
+	const eventIds = await db
+		.select()
+		.from(eventStaff)
+		.where(eq(eventStaff.userId, req.user?.id));
+	const events = [];
+	for (const id of eventIds) {
+		events.push(await db.select().from(event).where(eq(event.id, id.eventId)));
+	}
+	return res.status(StatusCodes.OK).json(events);
+}
 
 export async function getEventById(req: Request, res: Response) {
 	const id = Number(req.params.id);
