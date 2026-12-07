@@ -1,5 +1,10 @@
 import { Router } from "express";
-import { createEvent, deleteEventById, getEventById, updateEventById } from "../controllers/event.controllers";
+import {
+	createEvent,
+	deleteEventById,
+	getEventById,
+	updateEventById,
+} from "../controllers/event.controllers";
 import { isAuthenticated } from "../auth";
 
 const eventRouter = Router();

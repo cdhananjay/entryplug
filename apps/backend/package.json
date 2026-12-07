@@ -1,31 +1,36 @@
 {
-  "name": "@event-management/backend",
-  "private": true,
-  "scripts": {
-    "dev": "bun --watch src/server.ts",
-    "start": "bun src/server.ts",
-    "typecheck": "bun check",
-    "db-push": "bun x drizzle-kit push"
-  },
-  "dependencies": {
-    "@better-auth/drizzle-adapter": "^1.7.29",
-    "@event-management/shared": "workspace:*",
-    "@neondatabase/serverless": "^1.2.2",
-    "better-auth": "^1.7.29",
-    "cors": "^2.8.5",
-    "dotenv": "^18.0.10",
-    "drizzle-orm": "^1.0.0-rc.6",
-    "express": "^5.1.0",
-    "http-status-codes": "^2.3.0"
-  },
-  "devDependencies": {
-    "@types/bun": "latest",
-    "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.0",
-    "drizzle-kit": "^1.0.0-rc.6",
-    "tsx": "^4.23.15",
-    "typescript": "^5.7.0"
-  },
-  "module": "index.ts",
-  "type": "module"
+	"name": "@event-management/backend",
+	"private": true,
+	"scripts": {
+		"dev": "bun --watch src/server.ts",
+		"start": "bun src/server.ts",
+		"typecheck": "bun check",
+		"db-push": "bun x drizzle-kit push",
+		"lint": "biome lint .",
+		"lint:fix": "biome lint --write .",
+		"format": "biome format --write .",
+		"check": "biome check ."
+	},
+	"dependencies": {
+		"@better-auth/drizzle-adapter": "^1.7.29",
+		"@event-management/shared": "workspace:*",
+		"@neondatabase/serverless": "^1.2.2",
+		"better-auth": "^1.7.29",
+		"cors": "^2.8.5",
+		"dotenv": "^18.0.10",
+		"drizzle-orm": "^1.0.0-rc.6",
+		"express": "^5.1.0",
+		"http-status-codes": "^2.3.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.10",
+		"@types/bun": "latest",
+		"@types/cors": "^2.8.17",
+		"@types/express": "^5.0.0",
+		"drizzle-kit": "^1.0.0-rc.6",
+		"tsx": "^4.23.15",
+		"typescript": "^5.7.0"
+	},
+	"module": "index.ts",
+	"type": "module"
 }
