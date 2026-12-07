@@ -5,8 +5,9 @@ import morgan from "morgan";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth";
 
-import healthRouter from "./routes/health.routes";
-import eventRouter from "./routes/event.routes";
+import { healthRouter } from "./routes/health.routes";
+import { eventRouter } from "./routes/event.routes";
+import { ticketRouter } from "./routes/ticket.routes";
 
 const app = express();
 
@@ -27,5 +28,6 @@ app.use(express.json());
 
 app.use("/api/health", healthRouter);
 app.use("/api/event", eventRouter);
+app.use("/api/ticket", ticketRouter);
 
 export default app;

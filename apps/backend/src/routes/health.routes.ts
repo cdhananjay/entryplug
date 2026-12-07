@@ -6,4 +6,4 @@ const healthRouter = Router();
 healthRouter.get("/", checkServer);
 healthRouter.get("/db", checkDb);
 
-export default healthRouter;
+export { healthRouter };

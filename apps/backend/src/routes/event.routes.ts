@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import {
 	createEvent,
 	deleteEventById,
@@ -13,11 +13,11 @@ import { isAuthenticated } from "../auth";
 const eventRouter = Router();
 
 eventRouter.get("/", getAllEvents);
-eventRouter.get("/admin", isAuthenticated, getEventByAdminId);
-eventRouter.get("/staff", isAuthenticated, getEventByStaffId);
+eventRouter.get("/admin", isAuthenticated, getEventByAdminId as RequestHandler);
+eventRouter.get("/staff", isAuthenticated, getEventByStaffId as RequestHandler);
 eventRouter.get("/:id", getEventById);
-eventRouter.post("/", isAuthenticated, createEvent);
-eventRouter.put("/:id", isAuthenticated, updateEventById);
-eventRouter.delete("/:id", isAuthenticated, deleteEventById);
+eventRouter.post("/", isAuthenticated, createEvent as RequestHandler);
+eventRouter.put("/:id", isAuthenticated, updateEventById as RequestHandler);
+eventRouter.delete("/:id", isAuthenticated, deleteEventById as RequestHandler);
 
-export default eventRouter;
+export { eventRouter };

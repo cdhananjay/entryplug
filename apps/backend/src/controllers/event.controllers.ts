@@ -3,6 +3,7 @@ import { db } from "../db/client";
 import type { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
 import { event, eventStaff } from "../db/event-schema";
+import type { AuthRequest } from "../types/express";
 
 export async function getAllEvents(_req: Request, res: Response) {
 	const reqEvent = await db.select().from(event);
@@ -10,22 +11,20 @@ export async function getAllEvents(_req: Request, res: Response) {
 	return res.status(StatusCodes.OK).json(reqEvent);
 }
 
-export async function getEventByAdminId(req: Request, res: Response) {
-	if (!req.user?.id) return res.status(StatusCodes.UNAUTHORIZED);
+export async function getEventByAdminId(req: AuthRequest, res: Response) {
 	const reqEvent = await db
 		.select()
 		.from(event)
-		.where(eq(event.adminId, req.user?.id));
+		.where(eq(event.adminId, req.user.id));
 	if (reqEvent == null) return res.status(StatusCodes.NOT_FOUND);
 	return res.status(StatusCodes.OK).json(reqEvent);
 }
 
-export async function getEventByStaffId(req: Request, res: Response) {
-	if (!req.user?.id) return res.status(StatusCodes.UNAUTHORIZED);
+export async function getEventByStaffId(req: AuthRequest, res: Response) {
 	const eventIds = await db
 		.select()
 		.from(eventStaff)
-		.where(eq(eventStaff.userId, req.user?.id));
+		.where(eq(eventStaff.userId, req.user.id));
 	const events = [];
 	for (const id of eventIds) {
 		events.push(await db.select().from(event).where(eq(event.id, id.eventId)));
@@ -40,20 +39,18 @@ export async function getEventById(req: Request, res: Response) {
 	return res.status(StatusCodes.OK).json(reqEvent);
 }
 
-export async function createEvent(req: Request, res: Response) {
-	if (!req.user?.id) return res.status(StatusCodes.UNAUTHORIZED);
+export async function createEvent(req: AuthRequest, res: Response) {
 	const createdEvent = await db.insert(event).values({
 		venue: req.body.venue,
 		dateTime: req.body.dateTime,
-		adminId: req.user?.id,
+		adminId: req.user.id,
 		name: req.body.name,
 		salesEndDay: req.body.sales_end_day,
 	});
 	return res.status(StatusCodes.CREATED).json(createdEvent);
 }
 
-export async function updateEventById(req: Request, res: Response) {
-	if (!req.user?.id) return res.status(StatusCodes.UNAUTHORIZED);
+export async function updateEventById(req: AuthRequest, res: Response) {
 	const updatedEvent = await db
 		.update(event)
 		.set({
@@ -63,15 +60,14 @@ export async function updateEventById(req: Request, res: Response) {
 			venue: req.body.venue,
 		})
 		.where(
-			eq(event.id, Number(req.params.id)) && eq(event.adminId, req.user?.id),
+			eq(event.id, Number(req.params.id)) && eq(event.adminId, req.user.id),
 		);
 	return res.status(StatusCodes.OK).json(updatedEvent);
 }
 
-export async function deleteEventById(req: Request, res: Response) {
-	if (!req.user?.id) return res.status(StatusCodes.UNAUTHORIZED);
+export async function deleteEventById(req: AuthRequest, res: Response) {
 	await db
 		.delete(event)
-		.where(eq(event.id, req.body.id) && eq(event.adminId, req.user?.id));
+		.where(eq(event.id, req.body.id) && eq(event.adminId, req.user.id));
 	return res.status(StatusCodes.NO_CONTENT);
 }
