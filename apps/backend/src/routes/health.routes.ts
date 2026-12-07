@@ -1,13 +1,13 @@
 import { Router } from "express";
 
-const router = Router();
+const healthRouter = Router();
 
-router.get("/", (_req, res) => {
+healthRouter.get("/", (_req, res) => {
   res.json({
     success: true,
     message: "Backend is running!"
   });
 });
 
-export default router;
+export default healthRouter;
 
