@@ -4,6 +4,9 @@ import { db } from "./db/client";
 import { account, session, user, verification } from "./db/schema";
 
 export const auth = betterAuth({
+  emailAndPassword: { 
+    enabled: true, 
+  }, 
   advanced: {
     database: {
       joins: true,
