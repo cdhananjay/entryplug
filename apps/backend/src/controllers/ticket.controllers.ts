@@ -19,11 +19,11 @@ export async function getTicketTypesByEventId(req: Request, res: Response) {
 }
 
 export async function createTicketType(req: AuthRequest, res: Response) {
-	const reqEvent = await db
+	const [requestedEvent] = await db
 		.select()
 		.from(event)
 		.where(and(eq(event.id, req.body.eventId), eq(event.adminId, req.user.id)));
-	if (reqEvent.length === 0)
+	if (!requestedEvent)
 		return res
 			.status(StatusCodes.UNAUTHORIZED)
 			.json(
@@ -32,7 +32,7 @@ export async function createTicketType(req: AuthRequest, res: Response) {
 					"Unauthorized to create ticket type for this event. Or event not found.",
 				),
 			);
-	const createdTicketType = await db
+	const [createdTicketType] = await db
 		.insert(ticketType)
 		.values({
 			eventId: req.body.eventId,
@@ -44,19 +44,19 @@ export async function createTicketType(req: AuthRequest, res: Response) {
 		.returning();
 	return res
 		.status(StatusCodes.CREATED)
-		.json(new ApiResponse(StatusCodes.CREATED, createdTicketType[0]));
+		.json(new ApiResponse(StatusCodes.CREATED, createdTicketType));
 }
 
 export async function createTicket(req: AuthRequest, res: Response) {
-	const reqTicketType = await db
+	const [requestedTicketType] = await db
 		.select()
 		.from(ticketType)
 		.where(eq(ticketType.id, Number(req.params.id)));
-	if (reqTicketType.length === 0 || !reqTicketType[0])
+	if (!requestedTicketType)
 		return res
 			.status(StatusCodes.NOT_FOUND)
 			.json(new ApiError(StatusCodes.NOT_FOUND, "Ticket type not found."));
-	if (reqTicketType[0].totalAvailable === 0)
+	if (requestedTicketType.totalAvailable === 0)
 		return res
 			.status(StatusCodes.NOT_FOUND)
 			.json(
@@ -66,10 +66,10 @@ export async function createTicket(req: AuthRequest, res: Response) {
 				),
 			);
 	await db.update(ticketType).set({
-		totalAvailable: reqTicketType[0].totalAvailable - 1,
-		totalSold: reqTicketType[0].totalSold + 1,
+		totalAvailable: requestedTicketType.totalAvailable - 1,
+		totalSold: requestedTicketType.totalSold + 1,
 	});
-	const createdTicket = await db
+	const [createdTicket] = await db
 		.insert(ticket)
 		.values({
 			ticketTypeId: Number(req.params.id),
@@ -78,7 +78,7 @@ export async function createTicket(req: AuthRequest, res: Response) {
 		.returning();
 	return res
 		.status(StatusCodes.CREATED)
-		.json(new ApiResponse(StatusCodes.CREATED, createdTicket[0]));
+		.json(new ApiResponse(StatusCodes.CREATED, createdTicket));
 }
 
 export async function updateTicketTypeByEventIdNTicketId(
@@ -86,11 +86,11 @@ export async function updateTicketTypeByEventIdNTicketId(
 	res: Response,
 ) {
 	const { eventId, ticketId } = req.query;
-	const reqEvent = await db
+	const [requestedEvent] = await db
 		.select()
 		.from(event)
 		.where(and(eq(event.id, Number(eventId)), eq(event.adminId, req.user.id)));
-	if (reqEvent.length === 0)
+	if (!requestedEvent)
 		return res
 			.status(StatusCodes.UNAUTHORIZED)
 			.json(
@@ -99,7 +99,7 @@ export async function updateTicketTypeByEventIdNTicketId(
 					"Unauthorized to update this ticket type. Or event not found.",
 				),
 			);
-	const updatedTicket = await db
+	const [updatedTicket] = await db
 		.update(ticketType)
 		.set({
 			name: req.body.name,
@@ -109,12 +109,12 @@ export async function updateTicketTypeByEventIdNTicketId(
 		.returning();
 	return res
 		.status(StatusCodes.OK)
-		.json(new ApiResponse(StatusCodes.OK, updatedTicket[0]));
+		.json(new ApiResponse(StatusCodes.OK, updatedTicket));
 }
 
 export async function validateTicket(req: AuthRequest, res: Response) {
 	const { eventId, ticketId } = req.query;
-	const reqEvent = await db
+	const [requestedEvent] = await db
 		.select()
 		.from(eventStaff)
 		.where(
@@ -123,7 +123,7 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 				eq(eventStaff.userId, req.user.id),
 			),
 		);
-	if (reqEvent.length === 0)
+	if (!requestedEvent)
 		return res
 			.status(StatusCodes.UNAUTHORIZED)
 			.json(
@@ -132,21 +132,21 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 					"Unauthorized to validate tickets for event with given event id. Or event not found.",
 				),
 			);
-	const reqTicket = await db
+	const [requestedTicket] = await db
 		.select()
 		.from(ticket)
 		.where(eq(ticket.id, Number(ticketId)));
-	if (reqTicket.length === 0 || !reqTicket[0])
+	if (!requestedTicket)
 		return res
 			.status(StatusCodes.NOT_FOUND)
 			.json(new ApiError(StatusCodes.NOT_FOUND, "Ticket not found."));
-	if (reqTicket[0].isUsed)
+	if (requestedTicket.isUsed)
 		return res
 			.status(StatusCodes.BAD_REQUEST)
 			.json(
 				new ApiError(
 					StatusCodes.BAD_REQUEST,
-					`Ticket already used on ${reqTicket[0].usedAt?.toString()}`,
+					`Ticket already used on ${requestedTicket.usedAt?.toString()}`,
 				),
 			);
 	await db
