@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../db/client";
 import type { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
@@ -58,7 +58,7 @@ export async function updateEventById(req: AuthRequest, res: Response) {
 			venue: req.body.venue,
 		})
 		.where(
-			eq(event.id, Number(req.params.id)) && eq(event.adminId, req.user.id),
+			and(eq(event.id, Number(req.params.id)), eq(event.adminId, req.user.id)),
 		);
 	return res.status(StatusCodes.OK).json(updatedEvent);
 }
@@ -68,16 +68,18 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 	const reqEvent = await db
 		.select()
 		.from(event)
-		.where(eq(event.id, Number(eventId) && eq(event.adminId, req.user.id)));
+		.where(and(eq(event.id, Number(eventId)), eq(event.adminId, req.user.id)));
 	if (reqEvent.length === 0) return res.status(StatusCodes.UNAUTHORIZED);
 	const preExisting = await db
 		.select()
 		.from(eventStaff)
 		.where(
-			eq(eventStaff.eventId, Number(eventId)) &&
+			and(
+				eq(eventStaff.eventId, Number(eventId)),
 				eq(eventStaff.userId, String(staffId)),
+			),
 		);
-	if (preExisting) return res.status(StatusCodes.NO_CONTENT);
+	if (preExisting.length !== 0) return res.status(StatusCodes.NO_CONTENT);
 	await db.insert(eventStaff).values({
 		eventId: Number(eventId),
 		userId: String(staffId),
@@ -88,6 +90,6 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 export async function deleteEventById(req: AuthRequest, res: Response) {
 	await db
 		.delete(event)
-		.where(eq(event.id, req.body.id) && eq(event.adminId, req.user.id));
+		.where(and(eq(event.id, req.body.id), eq(event.adminId, req.user.id)));
 	return res.status(StatusCodes.NO_CONTENT);
 }

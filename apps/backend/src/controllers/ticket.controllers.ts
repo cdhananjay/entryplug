@@ -3,7 +3,7 @@ import { db } from "../db/client";
 import { ticket, ticketType } from "../db/ticket-schema";
 import { StatusCodes } from "http-status-codes";
 import { event, eventStaff } from "../db/event-schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { AuthRequest } from "../types/express";
 
 export async function getTicketTypesByEventId(req: Request, res: Response) {
@@ -18,7 +18,7 @@ export async function createTicketType(req: AuthRequest, res: Response) {
 	const reqEvent = await db
 		.select()
 		.from(event)
-		.where(eq(event.id, req.body.eventId) && eq(event.adminId, req.user.id));
+		.where(and(eq(event.id, req.body.eventId), eq(event.adminId, req.user.id)));
 	if (reqEvent.length === 0) return res.status(StatusCodes.NOT_FOUND);
 	const createdTicketType = await db.insert(ticketType).values({
 		eventId: req.body.eventId,
@@ -31,6 +31,20 @@ export async function createTicketType(req: AuthRequest, res: Response) {
 }
 
 export async function createTicket(req: AuthRequest, res: Response) {
+	const reqTicketType = await db
+		.select()
+		.from(ticketType)
+		.where(eq(ticketType.id, Number(req.params.id)));
+	if (reqTicketType.length === 0 || !reqTicketType[0])
+		return res.status(StatusCodes.NOT_FOUND);
+	if (reqTicketType[0].totalAvailable === 0)
+		return res.status(StatusCodes.NOT_FOUND).json({
+			message: "All tickets of this type are sold.",
+		});
+	await db.update(ticketType).set({
+		totalAvailable: reqTicketType[0].totalAvailable - 1,
+		totalSold: reqTicketType[0].totalSold + 1,
+	});
 	const createdTicket = await db.insert(ticket).values({
 		ticketTypeId: Number(req.params.id),
 		userId: req.user.id,
@@ -46,7 +60,7 @@ export async function updateTicketTypeByEventIdNTicketId(
 	const reqEvent = await db
 		.select()
 		.from(event)
-		.where(eq(event.id, Number(eventId)) && eq(event.adminId, req.user.id));
+		.where(and(eq(event.id, Number(eventId)), eq(event.adminId, req.user.id)));
 	if (reqEvent.length === 0) return res.status(StatusCodes.NOT_FOUND);
 	const updatedTicket = await db
 		.update(ticketType)
@@ -64,8 +78,10 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 		.select()
 		.from(eventStaff)
 		.where(
-			eq(eventStaff.eventId, Number(eventId)) &&
+			and(
+				eq(eventStaff.eventId, Number(eventId)),
 				eq(eventStaff.userId, req.user.id),
+			),
 		);
 	if (reqEvent.length === 0) return res.status(StatusCodes.UNAUTHORIZED);
 	const reqTicket = await db
