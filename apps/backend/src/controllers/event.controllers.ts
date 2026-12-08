@@ -92,7 +92,10 @@ export async function getEventsByStaffId(req: AuthRequest, res: Response) {
 
 export async function getEventById(req: Request, res: Response) {
 	const id = Number(req.params.id);
-	const [requestedEvent] = await db.select().from(event).where(eq(event.id, id));
+	const [requestedEvent] = await db
+		.select()
+		.from(event)
+		.where(eq(event.id, id));
 	if (!requestedEvent)
 		return res
 			.status(StatusCodes.NOT_FOUND)
@@ -131,7 +134,7 @@ export async function updateEventById(req: AuthRequest, res: Response) {
 			and(eq(event.id, Number(req.params.id)), eq(event.adminId, req.user.id)),
 		)
 		.returning();
-	if (!updatedEvent)	
+	if (!updatedEvent)
 		return res
 			.status(StatusCodes.UNAUTHORIZED)
 			.json(

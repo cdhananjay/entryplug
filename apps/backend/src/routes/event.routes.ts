@@ -14,8 +14,16 @@ import { isAuthenticated } from "../middlewares/auth.middleware";
 const eventRouter = Router();
 
 eventRouter.get("/", getAllEvents);
-eventRouter.get("/admin", isAuthenticated, getEventsByAdminId as RequestHandler);
-eventRouter.get("/staff", isAuthenticated, getEventsByStaffId as RequestHandler);
+eventRouter.get(
+	"/admin",
+	isAuthenticated,
+	getEventsByAdminId as RequestHandler,
+);
+eventRouter.get(
+	"/staff",
+	isAuthenticated,
+	getEventsByStaffId as RequestHandler,
+);
 eventRouter.get("/:id", getEventById);
 eventRouter.post("/", isAuthenticated, createEvent as RequestHandler);
 eventRouter.put("/:id", isAuthenticated, updateEventById as RequestHandler);
