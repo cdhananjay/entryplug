@@ -60,7 +60,7 @@ export async function getEventsByAdminId(req: AuthRequest, res: Response) {
 export async function getEventsByStaffId(req: AuthRequest, res: Response) {
 	const { page, offset } = req.query;
 	const totalEvents = await db.$count(
-		event,
+		eventStaff,
 		eq(eventStaff.userId, req.user.id),
 	);
 	const totalPages = Math.ceil(totalEvents / 10);
