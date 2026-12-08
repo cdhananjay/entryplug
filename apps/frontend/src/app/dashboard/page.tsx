@@ -56,6 +56,12 @@ export default function DashboardPage() {
     totalAvailable: "",
   });
 
+  const [staffEventId, setStaffEventId] = useState<number | null>(null);
+  const [staffUserId, setStaffUserId] = useState("");
+
+  const [validateEventId, setValidateEventId] = useState<number | null>(null);
+  const [ticketIdInput, setTicketIdInput] = useState("");
+
   const loadEvents = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -63,7 +69,15 @@ export default function DashboardPage() {
       const data = isOrganizer
         ? await eventsApi.adminList()
         : await eventsApi.staffList();
-      setEvents(data ?? []);
+      const loadedEvents = data ?? [];
+      setEvents(loadedEvents);
+      if (!isOrganizer) {
+        setValidateEventId((prev) =>
+          prev !== null && loadedEvents.some((ev) => ev.id === prev)
+            ? prev
+            : (loadedEvents[0]?.id ?? null),
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load events");
     } finally {
@@ -159,6 +173,10 @@ export default function DashboardPage() {
         setTicketTypes([]);
         setEditingTicketId(null);
       }
+      if (staffEventId === id) {
+        setStaffEventId(null);
+        setStaffUserId("");
+      }
       setSuccess("Event deleted");
       await loadEvents();
     } catch (err) {
@@ -206,6 +224,61 @@ export default function DashboardPage() {
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to create ticket type",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleAddStaff(e: React.FormEvent) {
+    e.preventDefault();
+    if (staffEventId === null) return;
+    const trimmedStaffId = staffUserId.trim();
+    if (!trimmedStaffId) {
+      setError("Please enter a valid user ID.");
+      return;
+    }
+
+    setError(null);
+    setSuccess(null);
+    setSubmitting(true);
+    try {
+      await eventsApi.addStaff(staffEventId, trimmedStaffId);
+      setStaffUserId("");
+      setSuccess("Staff member added to event");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to add staff member",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleValidateTicket(e: React.FormEvent) {
+    e.preventDefault();
+    const targetEventId = validateEventId ?? events[0]?.id ?? null;
+    const parsedTicketId = Number(ticketIdInput.trim());
+
+    if (
+      targetEventId === null ||
+      !Number.isInteger(parsedTicketId) ||
+      parsedTicketId <= 0
+    ) {
+      setError("Please select an event and enter a valid ticket ID.");
+      return;
+    }
+
+    setError(null);
+    setSuccess(null);
+    setSubmitting(true);
+    try {
+      await ticketsApi.validate(targetEventId, parsedTicketId);
+      setTicketIdInput("");
+      setSuccess(`Ticket #${parsedTicketId} validated`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to validate ticket",
       );
     } finally {
       setSubmitting(false);
@@ -356,13 +429,14 @@ export default function DashboardPage() {
               >
                 Details
               </Button>
-              {isOrganizer && (
+              {isOrganizer ? (
                 <>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => {
                       setTicketEventId(null);
+                      setStaffEventId(null);
                       setEditingId(event.id);
                       setEditForm({
                         name: event.name,
@@ -380,6 +454,7 @@ export default function DashboardPage() {
                     onClick={() => {
                       setEditingId(null);
                       setEditForm(null);
+                      setStaffEventId(null);
                       setTicketEventId(event.id);
                       setEditingTicketId(null);
                       setTicketForm({
@@ -392,6 +467,19 @@ export default function DashboardPage() {
                     Ticket types
                   </Button>
                   <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setEditingId(null);
+                      setEditForm(null);
+                      setTicketEventId(null);
+                      setStaffEventId(event.id);
+                      setStaffUserId("");
+                    }}
+                  >
+                    Add staff
+                  </Button>
+                  <Button
                     variant="destructive"
                     size="sm"
                     onClick={() => handleRemove(event.id)}
@@ -400,6 +488,18 @@ export default function DashboardPage() {
                     Delete
                   </Button>
                 </>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setError(null);
+                    setSuccess(null);
+                    setValidateEventId(event.id);
+                  }}
+                >
+                  Validate ticket
+                </Button>
               )}
             </CardFooter>
           </Card>
@@ -637,6 +737,114 @@ export default function DashboardPage() {
               </div>
             </form>
           </CardContent>
+        </Card>
+      )}
+
+      {isOrganizer && staffEventId !== null && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Add staff</CardTitle>
+            <CardDescription>
+              Assign a staff member to an event by their user ID
+            </CardDescription>
+          </CardHeader>
+          <form onSubmit={handleAddStaff}>
+            <CardContent className="grid gap-4 md:grid-cols-3">
+              <div>
+                <Label htmlFor="staff-eventId">Event</Label>
+                <select
+                  id="staff-eventId"
+                  value={staffEventId}
+                  onChange={(e) => setStaffEventId(Number(e.target.value))}
+                  className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  required
+                >
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label htmlFor="staff-userId">User ID</Label>
+                <Input
+                  id="staff-userId"
+                  placeholder="Enter staff user ID"
+                  value={staffUserId}
+                  onChange={(e) => setStaffUserId(e.target.value)}
+                  className="mt-1"
+                  required
+                />
+              </div>
+              <div className="flex items-end gap-2">
+                <Button type="submit" disabled={submitting} className="w-full">
+                  Add staff
+                </Button>
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() => {
+                    setStaffEventId(null);
+                    setStaffUserId("");
+                  }}
+                  disabled={submitting}
+                >
+                  Close
+                </Button>
+              </div>
+            </CardContent>
+          </form>
+        </Card>
+      )}
+
+      {!isOrganizer && events.length > 0 && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Validate ticket</CardTitle>
+            <CardDescription>
+              Validate a ticket for an assigned event using its ticket ID
+            </CardDescription>
+          </CardHeader>
+          <form onSubmit={handleValidateTicket}>
+            <CardContent className="grid gap-4 md:grid-cols-3">
+              <div>
+                <Label htmlFor="validate-eventId">Event</Label>
+                <select
+                  id="validate-eventId"
+                  value={validateEventId ?? events[0]?.id ?? ""}
+                  onChange={(e) => setValidateEventId(Number(e.target.value))}
+                  className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  required
+                >
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label htmlFor="validate-ticketId">Ticket ID</Label>
+                <Input
+                  id="validate-ticketId"
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder="Enter ticket ID"
+                  value={ticketIdInput}
+                  onChange={(e) => setTicketIdInput(e.target.value)}
+                  className="mt-1"
+                  required
+                />
+              </div>
+              <div className="flex items-end">
+                <Button type="submit" disabled={submitting} className="w-full">
+                  Validate ticket
+                </Button>
+              </div>
+            </CardContent>
+          </form>
         </Card>
       )}
     </div>

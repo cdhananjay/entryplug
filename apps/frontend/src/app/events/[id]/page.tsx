@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { EditTicketTypeForm } from "@/components/edit-ticket-type-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,8 +27,9 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-export default function EventPage() {
+function EventPageContent() {
   const params = useParams();
+  const router = useRouter();
   const id = Number(Array.isArray(params.id) ? params.id[0] : params.id);
   const { data: session } = authClient.useSession();
   const [event, setEvent] = useState<Event | null>(null);
@@ -38,6 +39,9 @@ export default function EventPage() {
   const [ticketsError, setTicketsError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [editingTicketId, setEditingTicketId] = useState<number | null>(null);
+  const [buyingTicketId, setBuyingTicketId] = useState<number | null>(null);
+  const [buySuccess, setBuySuccess] = useState<string | null>(null);
+  const [buyError, setBuyError] = useState<string | null>(null);
 
   const reloadTicketTypes = useCallback(async () => {
     setTicketsError(null);
@@ -50,6 +54,26 @@ export default function EventPage() {
       );
     }
   }, [id]);
+
+  async function handleBuyTicket(ticketType: TicketType) {
+    if (!session) {
+      router.push("/login");
+      return;
+    }
+
+    setBuyError(null);
+    setBuySuccess(null);
+    setBuyingTicketId(ticketType.id);
+    try {
+      await ticketsApi.buy(ticketType.id);
+      setBuySuccess(`Ticket purchased for ${ticketType.name}`);
+      await reloadTicketTypes();
+    } catch (err) {
+      setBuyError(err instanceof Error ? err.message : "Failed to buy ticket");
+    } finally {
+      setBuyingTicketId(null);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -156,6 +180,8 @@ export default function EventPage() {
         <h2 id="ticket-types-heading" className="text-xl font-semibold">
           Ticket Types
         </h2>
+        {buyError && <p className="text-sm text-destructive">{buyError}</p>}
+        {buySuccess && <p className="text-sm text-green-700">{buySuccess}</p>}
         {ticketsError ? (
           <p className="text-sm text-destructive">{ticketsError}</p>
         ) : ticketTypes.length === 0 ? (
@@ -200,8 +226,24 @@ export default function EventPage() {
                           <strong>Sold:</strong> {ticketType.totalSold}
                         </p>
                       </CardContent>
-                      {isEventAdmin && (
-                        <CardFooter>
+                      <CardFooter className="gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={
+                            remaining <= 0 || buyingTicketId === ticketType.id
+                          }
+                          onClick={() => handleBuyTicket(ticketType)}
+                        >
+                          {remaining <= 0
+                            ? "Sold out"
+                            : buyingTicketId === ticketType.id
+                              ? "Buying..."
+                              : session
+                                ? "Buy ticket"
+                                : "Sign in to buy"}
+                        </Button>
+                        {isEventAdmin && (
                           <Button
                             type="button"
                             variant="outline"
@@ -210,8 +252,8 @@ export default function EventPage() {
                           >
                             Edit
                           </Button>
-                        </CardFooter>
-                      )}
+                        )}
+                      </CardFooter>
                     </>
                   )}
                 </Card>
@@ -221,5 +263,13 @@ export default function EventPage() {
         )}
       </section>
     </div>
+  );
+}
+
+export default function EventPage() {
+  return (
+    <Suspense fallback={<div className="p-4">Loading event...</div>}>
+      <EventPageContent />
+    </Suspense>
   );
 }

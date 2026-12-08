@@ -62,20 +62,28 @@ async function request<T>(
     return null;
   }
 
+  const text = await res.text();
+
   if (!res.ok) {
-    let message = res.statusText;
-    try {
-      const body = await res.json();
-      if (body?.message) {
-        message = body.message;
+    let message = res.statusText || `Request failed (${res.status})`;
+    if (text) {
+      try {
+        const body = JSON.parse(text);
+        if (body?.message) {
+          message = body.message;
+        }
+      } catch {
+        // ignore parse error
       }
-    } catch {
-      // ignore parse error
     }
     throw new Error(message);
   }
 
-  return res.json() as Promise<T>;
+  if (!text) {
+    return null;
+  }
+
+  return JSON.parse(text) as Promise<T>;
 }
 
 export const eventsApi = {
@@ -97,7 +105,19 @@ export const eventsApi = {
       body: JSON.stringify({ id }),
     }),
   adminList: () => request<Event[]>("/event/admin"),
-  staffList: () => request<Event[]>("/event/staff"),
+  staffList: async () => {
+    const data = await request<(Event | Event[])[]>("/event/staff");
+    return (data ?? []).flat();
+  },
+  addStaff: (eventId: number, staffId: string) => {
+    const params = new URLSearchParams({
+      eventId: String(eventId),
+      staffId,
+    });
+    return request<unknown>(`/event/staff?${params.toString()}`, {
+      method: "POST",
+    });
+  },
 };
 
 export const ticketsApi = {
@@ -120,6 +140,19 @@ export const ticketsApi = {
     return request<unknown>(`/ticket/?${params.toString()}`, {
       method: "PUT",
       body: JSON.stringify(body),
+    });
+  },
+  buy: (ticketTypeId: number) =>
+    request<unknown>(`/ticket/${ticketTypeId}`, {
+      method: "POST",
+    }),
+  validate: (eventId: number, ticketId: number) => {
+    const params = new URLSearchParams({
+      eventId: String(eventId),
+      ticketId: String(ticketId),
+    });
+    return request<unknown>(`/ticket/?${params.toString()}`, {
+      method: "PATCH",
     });
   },
 };
