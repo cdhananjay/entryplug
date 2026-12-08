@@ -2,6 +2,7 @@ import { fromNodeHeaders } from "better-auth/node";
 import type { Request, Response, NextFunction } from "express";
 import { StatusCodes } from "http-status-codes";
 import { auth } from "../auth";
+import { ApiError } from "../util/api-error";
 
 export const isAuthenticated = async (
 	req: Request,
@@ -14,10 +15,9 @@ export const isAuthenticated = async (
 		});
 
 		if (!session) {
-			return res.status(StatusCodes.UNAUTHORIZED).json({
-				success: false,
-				message: "Please login first",
-			});
+			return res
+				.status(StatusCodes.UNAUTHORIZED)
+				.json(new ApiError(StatusCodes.UNAUTHORIZED, "Please login first."));
 		}
 
 		req.user = session.user;
@@ -25,9 +25,13 @@ export const isAuthenticated = async (
 
 		next();
 	} catch (_error) {
-		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
-			success: false,
-			message: "Authentication failed",
-		});
+		return res
+			.status(StatusCodes.INTERNAL_SERVER_ERROR)
+			.json(
+				new ApiError(
+					StatusCodes.INTERNAL_SERVER_ERROR,
+					"Authentication failed",
+				),
+			);
 	}
 };

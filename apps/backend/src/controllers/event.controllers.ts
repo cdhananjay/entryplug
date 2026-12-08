@@ -4,48 +4,118 @@ import type { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
 import { event, eventStaff } from "../db/event-schema";
 import type { AuthRequest } from "../types/express";
+import { ApiResponse, PaginatedApiResponse } from "../util/api-response";
+import { ApiError } from "../util/api-error";
 
-export async function getAllEvents(_req: Request, res: Response) {
-	const reqEvent = await db.select().from(event);
-	return res.status(StatusCodes.OK).json(reqEvent);
-}
-
-export async function getEventByAdminId(req: AuthRequest, res: Response) {
+export async function getAllEvents(req: Request, res: Response) {
+	const { page, offset } = req.query;
+	const totalEvents = await db.$count(event);
+	const totalPages = Math.ceil(totalEvents / 10);
 	const reqEvent = await db
 		.select()
 		.from(event)
-		.where(eq(event.adminId, req.user.id));
-	return res.status(StatusCodes.OK).json(reqEvent);
+		.offset((Number(page) - 1) * 10 + Number(offset));
+	return res.status(StatusCodes.OK).json(
+		new PaginatedApiResponse(
+			StatusCodes.OK,
+			{
+				totalPages: totalPages,
+				offset: Number(offset),
+				page: Number(page),
+				pageSize: 10,
+				totalItems: totalEvents,
+			},
+			reqEvent,
+		),
+	);
 }
 
+export async function getEventByAdminId(req: AuthRequest, res: Response) {
+	const { page, offset } = req.query;
+	const totalEvents = await db.$count(event, eq(event.adminId, req.user.id));
+	const totalPages = Math.ceil(totalEvents / 10);
+	const reqEvent = await db
+		.select()
+		.from(event)
+		.where(eq(event.adminId, req.user.id))
+		.offset((Number(page) - 1) * 10 + Number(offset));
+	return res.status(StatusCodes.OK).json(
+		new PaginatedApiResponse(
+			StatusCodes.OK,
+			{
+				offset: Number(offset),
+				page: Number(page),
+				pageSize: 10,
+				totalItems: totalEvents,
+				totalPages: totalPages,
+			},
+			reqEvent,
+		),
+	);
+}
+
+// ======================================================================
+// TODO: reduce number of queries
+// ======================================================================
 export async function getEventByStaffId(req: AuthRequest, res: Response) {
+	const { page, offset } = req.query;
+	const totalEvents = await db.$count(
+		event,
+		eq(eventStaff.userId, req.user.id),
+	);
+	const totalPages = Math.ceil(totalEvents / 10);
 	const eventIds = await db
 		.select()
 		.from(eventStaff)
-		.where(eq(eventStaff.userId, req.user.id));
+		.where(eq(eventStaff.userId, req.user.id))
+		.offset((Number(page) - 1) * 10 + Number(offset));
 	const events = [];
 	for (const id of eventIds) {
-		events.push(await db.select().from(event).where(eq(event.id, id.eventId)));
+		events.push(
+			(await db.select().from(event).where(eq(event.id, id.eventId)))[0],
+		);
 	}
-	return res.status(StatusCodes.OK).json(events);
+	return res.status(StatusCodes.OK).json(
+		new PaginatedApiResponse(
+			StatusCodes.OK,
+			{
+				offset: Number(offset),
+				page: Number(page),
+				pageSize: 10,
+				totalItems: totalEvents,
+				totalPages: totalPages,
+			},
+			events,
+		),
+	);
 }
 
 export async function getEventById(req: Request, res: Response) {
 	const id = Number(req.params.id);
 	const reqEvent = await db.select().from(event).where(eq(event.id, id));
-	if (reqEvent.length === 0) return res.status(StatusCodes.NOT_FOUND);
-	return res.status(StatusCodes.OK).json(reqEvent);
+	if (reqEvent.length === 0)
+		return res
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Event not found."));
+	return res
+		.status(StatusCodes.OK)
+		.json(new ApiResponse(StatusCodes.OK, reqEvent[0]));
 }
 
 export async function createEvent(req: AuthRequest, res: Response) {
-	const createdEvent = await db.insert(event).values({
-		venue: req.body.venue,
-		dateTime: req.body.dateTime,
-		adminId: req.user.id,
-		name: req.body.name,
-		salesEndDay: req.body.sales_end_day,
-	});
-	return res.status(StatusCodes.CREATED).json(createdEvent);
+	const createdEvent = await db
+		.insert(event)
+		.values({
+			venue: req.body.venue,
+			dateTime: req.body.dateTime,
+			adminId: req.user.id,
+			name: req.body.name,
+			salesEndDay: req.body.sales_end_day,
+		})
+		.returning();
+	return res
+		.status(StatusCodes.CREATED)
+		.json(new ApiResponse(StatusCodes.CREATED, createdEvent[0]));
 }
 
 export async function updateEventById(req: AuthRequest, res: Response) {
@@ -59,8 +129,20 @@ export async function updateEventById(req: AuthRequest, res: Response) {
 		})
 		.where(
 			and(eq(event.id, Number(req.params.id)), eq(event.adminId, req.user.id)),
-		);
-	return res.status(StatusCodes.OK).json(updatedEvent);
+		)
+		.returning();
+	if (updatedEvent.length === 0)
+		return res
+			.status(StatusCodes.UNAUTHORIZED)
+			.json(
+				new ApiError(
+					StatusCodes.UNAUTHORIZED,
+					"Unauthorized to update the given event. Or event not found.",
+				),
+			);
+	return res
+		.status(StatusCodes.OK)
+		.json(new ApiResponse(StatusCodes.OK, updatedEvent[0]));
 }
 
 export async function addStaffToEvent(req: AuthRequest, res: Response) {
@@ -69,7 +151,15 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 		.select()
 		.from(event)
 		.where(and(eq(event.id, Number(eventId)), eq(event.adminId, req.user.id)));
-	if (reqEvent.length === 0) return res.status(StatusCodes.UNAUTHORIZED);
+	if (reqEvent.length === 0)
+		return res
+			.status(StatusCodes.UNAUTHORIZED)
+			.json(
+				new ApiError(
+					StatusCodes.UNAUTHORIZED,
+					"Unauthorized to add staff to this event. Or event not found.",
+				),
+			);
 	const preExisting = await db
 		.select()
 		.from(eventStaff)
@@ -79,17 +169,24 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 				eq(eventStaff.userId, String(staffId)),
 			),
 		);
-	if (preExisting.length !== 0) return res.status(StatusCodes.NO_CONTENT);
+	if (preExisting.length !== 0)
+		return res
+			.status(StatusCodes.NO_CONTENT)
+			.json(new ApiResponse(StatusCodes.NO_CONTENT));
 	await db.insert(eventStaff).values({
 		eventId: Number(eventId),
 		userId: String(staffId),
 	});
-	return res.status(StatusCodes.CREATED);
+	return res
+		.status(StatusCodes.CREATED)
+		.json(new ApiResponse(StatusCodes.CREATED));
 }
 
 export async function deleteEventById(req: AuthRequest, res: Response) {
 	await db
 		.delete(event)
 		.where(and(eq(event.id, req.body.id), eq(event.adminId, req.user.id)));
-	return res.status(StatusCodes.NO_CONTENT);
+	return res
+		.status(StatusCodes.NO_CONTENT)
+		.json(new ApiResponse(StatusCodes.NO_CONTENT));
 }
