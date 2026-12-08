@@ -30,7 +30,6 @@
 		"@types/express": "^5.0.0",
 		"@types/morgan": "^1.9.10",
 		"drizzle-kit": "^1.0.0-rc.6",
-		"tsx": "^4.23.15",
 		"typescript": "^5.7.0"
 	},
 	"module": "index.ts",
