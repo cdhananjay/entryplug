@@ -8,6 +8,7 @@ import { auth } from "./auth";
 import { healthRouter } from "./routes/health.routes";
 import { eventRouter } from "./routes/event.routes";
 import { ticketRouter } from "./routes/ticket.routes";
+import { noCache } from "./middlewares/no-cache.middleware";
 
 const app = express();
 
@@ -26,7 +27,7 @@ app.all("/api/auth/{*splat}", toNodeHandler(auth));
 
 app.use(express.json());
 
-app.use("/api/health", healthRouter);
+app.use("/api/health", noCache, healthRouter);
 app.use("/api/event", eventRouter);
 app.use("/api/ticket", ticketRouter);
 

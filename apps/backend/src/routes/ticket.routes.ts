@@ -1,5 +1,5 @@
 import { Router, type RequestHandler } from "express";
-import { isAuthenticated } from "../auth";
+import { isAuthenticated } from "../middlewares/auth.middleware";
 import {
 	createTicket,
 	createTicketType,

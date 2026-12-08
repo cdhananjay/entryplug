@@ -9,7 +9,7 @@ import {
 	getEventByStaffId,
 	addStaffToEvent,
 } from "../controllers/event.controllers";
-import { isAuthenticated } from "../auth";
+import { isAuthenticated } from "../middlewares/auth.middleware";
 
 const eventRouter = Router();
 
