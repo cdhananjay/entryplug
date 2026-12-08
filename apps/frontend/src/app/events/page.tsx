@@ -12,7 +12,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { type Event, eventsApi, type TicketType, ticketsApi } from "@/lib/api";
+import {
+  type Event,
+  eventsApi,
+  type Pagination,
+  type TicketType,
+  ticketsApi,
+} from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { formatPrice } from "@/lib/utils";
 
@@ -30,6 +36,8 @@ export default function EventsPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
   const [events, setEvents] = useState<Event[]>([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<Pagination | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,11 +56,14 @@ export default function EventsPage() {
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     eventsApi
-      .list()
-      .then((data) => {
+      .list({ page, offset: 0 })
+      .then((res) => {
         if (!cancelled) {
-          setEvents(data ?? []);
+          setEvents(res.data ?? []);
+          setPagination(res.pagination);
           setLoading(false);
         }
       })
@@ -65,7 +76,7 @@ export default function EventsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page]);
 
   async function toggleTicketTypes(eventId: number) {
     setStatusMessage(null);
@@ -104,10 +115,12 @@ export default function EventsPage() {
     setStatusMessage(null);
     setBuyingTicketId(ticketType.id);
     try {
-      await ticketsApi.buy(ticketType.id);
+      const purchased = await ticketsApi.buy(ticketType.id);
       setStatusMessage({
         type: "success",
-        text: `Ticket purchased for ${ticketType.name}`,
+        text: purchased?.id
+          ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
+          : `Ticket purchased for ${ticketType.name}`,
       });
       const updated = await ticketsApi.getTypesByEvent(eventId);
       setTicketTypesByEvent((prev) => ({
@@ -132,9 +145,11 @@ export default function EventsPage() {
     return <div className="p-4 text-destructive">{error}</div>;
   }
 
-  if (events.length === 0) {
+  if (events.length === 0 && page === 1) {
     return <div className="p-4">No events found.</div>;
   }
+
+  const totalPages = Math.max(1, pagination?.totalPages ?? 1);
 
   return (
     <div className="p-4">
@@ -244,6 +259,34 @@ export default function EventsPage() {
           );
         })}
       </div>
+      {(totalPages > 1 || page > 1) && (
+        <div className="mt-6 flex items-center justify-between gap-4">
+          <p className="text-sm text-muted-foreground">
+            Page {pagination?.page ?? page} of {totalPages}
+            {pagination ? ` · ${pagination.totalItems} total` : ""}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

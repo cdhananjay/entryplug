@@ -1,5 +1,43 @@
 export const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL as string;
 
+export type ApiResponse<T> = {
+  success: boolean;
+  statusCode: number;
+  data: T;
+};
+
+export type Pagination = {
+  page: number;
+  offset: number;
+  pageSize: number;
+  totalPages: number;
+  totalItems: number;
+};
+
+export type PaginatedApiResponse<T> = ApiResponse<T> & {
+  pagination: Pagination;
+};
+
+export type PaginatedResult<T> = {
+  data: T;
+  pagination: Pagination;
+};
+
+export type ListQuery = {
+  page?: number;
+  offset?: number;
+};
+
+export class ApiClientError extends Error {
+  statusCode: number;
+
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = "ApiClientError";
+    this.statusCode = statusCode;
+  }
+}
+
 export type Event = {
   id: number;
   adminId: string;
@@ -32,6 +70,15 @@ export type TicketType = {
   eventId: number;
 };
 
+export type Ticket = {
+  id: number;
+  isUsed: boolean;
+  createdAt: string;
+  usedAt: string | null;
+  ticketTypeId: number;
+  userId: string;
+};
+
 export type CreateTicketTypeInput = {
   eventId: number;
   name: string;
@@ -45,7 +92,7 @@ export type UpdateTicketTypeInput = {
   price: string;
 };
 
-async function request<T>(
+async function requestRaw<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T | null> {
@@ -66,9 +113,13 @@ async function request<T>(
 
   if (!res.ok) {
     let message = res.statusText || `Request failed (${res.status})`;
+    let statusCode = res.status;
     if (text) {
       try {
         const body = JSON.parse(text);
+        if (typeof body?.statusCode === "number") {
+          statusCode = body.statusCode;
+        }
         if (body?.message) {
           message = body.message;
         }
@@ -76,19 +127,78 @@ async function request<T>(
         // ignore parse error
       }
     }
-    throw new Error(message);
+    throw new ApiClientError(statusCode, message);
   }
 
   if (!text) {
     return null;
   }
 
-  return JSON.parse(text) as Promise<T>;
+  const body = JSON.parse(text) as
+    | T
+    | { success?: boolean; statusCode?: number; message?: string };
+  if (
+    body &&
+    typeof body === "object" &&
+    "success" in body &&
+    body.success === false
+  ) {
+    throw new ApiClientError(
+      typeof body.statusCode === "number" ? body.statusCode : res.status,
+      typeof body.message === "string" ? body.message : "Request failed",
+    );
+  }
+
+  return body as T;
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T | null> {
+  const body = await requestRaw<ApiResponse<T>>(path, options);
+  if (body === null) {
+    return null;
+  }
+  return body.data ?? null;
+}
+
+async function requestPaginated<T>(
+  path: string,
+  query: ListQuery = {},
+  options: RequestInit = {},
+): Promise<PaginatedResult<T | null>> {
+  const page = query.page ?? 1;
+  const offset = query.offset ?? 0;
+  const params = new URLSearchParams({
+    page: String(page),
+    offset: String(offset),
+  });
+  const body = await requestRaw<PaginatedApiResponse<T>>(
+    `${path}?${params.toString()}`,
+    options,
+  );
+  return {
+    data: body?.data ?? null,
+    pagination: body?.pagination ?? {
+      page,
+      offset,
+      pageSize: 10,
+      totalPages: 0,
+      totalItems: 0,
+    },
+  };
 }
 
 export const eventsApi = {
-  list: () => request<Event[]>("/event"),
-  get: (id: number) => request<Event[]>(`/event/${id}`),
+  list: async (query?: ListQuery): Promise<PaginatedResult<Event[]>> => {
+    const res = await requestPaginated<Event[]>("/event", query);
+    return {
+      data: res.data ?? [],
+      pagination: res.pagination,
+    };
+  },
+  get: (id: number) => request<Event>(`/event/${id}`),
   create: (body: CreateEventInput) =>
     request<Event>("/event", {
       method: "POST",
@@ -104,17 +214,26 @@ export const eventsApi = {
       method: "DELETE",
       body: JSON.stringify({ id }),
     }),
-  adminList: () => request<Event[]>("/event/admin"),
-  staffList: async () => {
-    const data = await request<(Event | Event[])[]>("/event/staff");
-    return (data ?? []).flat();
+  adminList: async (query?: ListQuery): Promise<PaginatedResult<Event[]>> => {
+    const res = await requestPaginated<Event[]>("/event/admin", query);
+    return {
+      data: res.data ?? [],
+      pagination: res.pagination,
+    };
+  },
+  staffList: async (query?: ListQuery): Promise<PaginatedResult<Event[]>> => {
+    const res = await requestPaginated<Event[]>("/event/staff", query);
+    return {
+      data: (res.data ?? []).filter((item): item is Event => Boolean(item)),
+      pagination: res.pagination,
+    };
   },
   addStaff: (eventId: number, staffId: string) => {
     const params = new URLSearchParams({
       eventId: String(eventId),
       staffId,
     });
-    return request<unknown>(`/event/staff?${params.toString()}`, {
+    return request<null>(`/event/staff?${params.toString()}`, {
       method: "POST",
     });
   },
@@ -124,7 +243,7 @@ export const ticketsApi = {
   getTypesByEvent: (eventId: number) =>
     request<TicketType[]>(`/ticket/${eventId}`),
   createType: (body: CreateTicketTypeInput) =>
-    request<unknown>("/ticket/", {
+    request<TicketType>("/ticket/", {
       method: "POST",
       body: JSON.stringify(body),
     }),
@@ -137,13 +256,13 @@ export const ticketsApi = {
       eventId: String(eventId),
       ticketId: String(ticketId),
     });
-    return request<unknown>(`/ticket/?${params.toString()}`, {
+    return request<TicketType>(`/ticket/?${params.toString()}`, {
       method: "PUT",
       body: JSON.stringify(body),
     });
   },
   buy: (ticketTypeId: number) =>
-    request<unknown>(`/ticket/${ticketTypeId}`, {
+    request<Ticket>(`/ticket/${ticketTypeId}`, {
       method: "POST",
     }),
   validate: (eventId: number, ticketId: number) => {
@@ -151,7 +270,7 @@ export const ticketsApi = {
       eventId: String(eventId),
       ticketId: String(ticketId),
     });
-    return request<unknown>(`/ticket/?${params.toString()}`, {
+    return request<null>(`/ticket/?${params.toString()}`, {
       method: "PATCH",
     });
   },

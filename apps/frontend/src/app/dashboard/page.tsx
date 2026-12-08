@@ -14,7 +14,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { type Event, eventsApi, type TicketType, ticketsApi } from "@/lib/api";
+import {
+  type Event,
+  eventsApi,
+  type Pagination,
+  type TicketType,
+  ticketsApi,
+} from "@/lib/api";
 import { getStoredRole, type Role } from "@/lib/auth";
 import { authClient } from "@/lib/auth-client";
 import { formatPrice } from "@/lib/utils";
@@ -26,6 +32,8 @@ export default function DashboardPage() {
   const isOrganizer = role === "organizer";
 
   const [events, setEvents] = useState<Event[]>([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<Pagination | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -66,11 +74,12 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = isOrganizer
-        ? await eventsApi.adminList()
-        : await eventsApi.staffList();
-      const loadedEvents = data ?? [];
+      const res = isOrganizer
+        ? await eventsApi.adminList({ page, offset: 0 })
+        : await eventsApi.staffList({ page, offset: 0 });
+      const loadedEvents = res.data ?? [];
       setEvents(loadedEvents);
+      setPagination(res.pagination);
       if (!isOrganizer) {
         setValidateEventId((prev) =>
           prev !== null && loadedEvents.some((ev) => ev.id === prev)
@@ -83,7 +92,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [isOrganizer]);
+  }, [isOrganizer, page]);
 
   const loadTicketTypes = useCallback(async (eventId: number) => {
     setTicketsLoading(true);
@@ -178,7 +187,11 @@ export default function DashboardPage() {
         setStaffUserId("");
       }
       setSuccess("Event deleted");
-      await loadEvents();
+      if (events.length <= 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        await loadEvents();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete event");
     } finally {
@@ -510,6 +523,35 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+
+      {pagination && (pagination.totalPages > 1 || page > 1) && (
+        <div className="mt-4 flex items-center justify-between gap-4">
+          <p className="text-sm text-muted-foreground">
+            Page {pagination.page} of {Math.max(1, pagination.totalPages)} ·{" "}
+            {pagination.totalItems} total
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page >= Math.max(1, pagination.totalPages) || loading}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
 
       {isOrganizer && editingId !== null && editForm !== null && (
         <Card className="mt-6">

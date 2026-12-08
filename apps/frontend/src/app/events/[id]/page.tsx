@@ -13,7 +13,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { type Event, eventsApi, type TicketType, ticketsApi } from "@/lib/api";
+import {
+  ApiClientError,
+  type Event,
+  eventsApi,
+  type TicketType,
+  ticketsApi,
+} from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { formatPrice } from "@/lib/utils";
 
@@ -65,8 +71,12 @@ function EventPageContent() {
     setBuySuccess(null);
     setBuyingTicketId(ticketType.id);
     try {
-      await ticketsApi.buy(ticketType.id);
-      setBuySuccess(`Ticket purchased for ${ticketType.name}`);
+      const purchased = await ticketsApi.buy(ticketType.id);
+      setBuySuccess(
+        purchased?.id
+          ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
+          : `Ticket purchased for ${ticketType.name}`,
+      );
       await reloadTicketTypes();
     } catch (err) {
       setBuyError(err instanceof Error ? err.message : "Failed to buy ticket");
@@ -96,6 +106,14 @@ function EventPageContent() {
       if (cancelled) return;
 
       if (eventResult.status === "rejected") {
+        if (
+          eventResult.reason instanceof ApiClientError &&
+          eventResult.reason.statusCode === 404
+        ) {
+          setNotFound(true);
+          setLoading(false);
+          return;
+        }
         setError(
           eventResult.reason instanceof Error
             ? eventResult.reason.message
@@ -105,7 +123,7 @@ function EventPageContent() {
         return;
       }
 
-      const item = eventResult.value?.[0];
+      const item = eventResult.value;
       if (!item) {
         setNotFound(true);
         setLoading(false);
