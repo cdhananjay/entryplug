@@ -35,12 +35,12 @@ function EventPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [ticketsError, setTicketsError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [editingTicketId, setEditingTicketId] = useState<number | null>(null);
-  const [buyingTicketId, setBuyingTicketId] = useState<number | null>(null);
+  const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
+  const [buyingTicketId, setBuyingTicketId] = useState<string | null>(null);
   const [buySuccess, setBuySuccess] = useState<string | null>(null);
   const [buyError, setBuyError] = useState<string | null>(null);
 
-  const reloadTicketTypes = useCallback(async (eventId: number) => {
+  const reloadTicketTypes = useCallback(async (eventId: string) => {
     setTicketsError(null);
     try {
       const data = await ticketsApi.getTypesByEvent(eventId);
@@ -65,9 +65,11 @@ function EventPageContent() {
     try {
       const purchased = await ticketsApi.buy(ticketType.id);
       setBuySuccess(
-        purchased?.id
-          ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
-          : `Ticket purchased for ${ticketType.name}`,
+        purchased?.code
+          ? `Ticket purchased for ${ticketType.name} (Code: ${purchased.code})`
+          : purchased?.id
+            ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
+            : `Ticket purchased for ${ticketType.name}`,
       );
       await reloadTicketTypes(event.id);
     } catch (err) {

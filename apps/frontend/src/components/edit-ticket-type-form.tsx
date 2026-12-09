@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { type TicketType, ticketsApi } from "@/lib/api";
 
 type EditTicketTypeFormProps = {
-  eventId: number;
+  eventId: string;
   ticketType: TicketType;
   onSaved: () => Promise<void> | void;
   onCancel: () => void;

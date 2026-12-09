@@ -1,8 +1,8 @@
-import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
 
 export const event = pgTable("event", {
-	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	id: uuid().primaryKey().defaultRandom(),
 	adminId: text("admin_id")
 		.references(() => user.id)
 		.notNull(),
@@ -14,11 +14,11 @@ export const event = pgTable("event", {
 });
 
 export const eventStaff = pgTable("event_staff", {
-	id: integer().primaryKey().generatedAlwaysAsIdentity(),
-	eventId: integer()
+	id: uuid().primaryKey().defaultRandom(),
+	eventId: uuid()
 		.references(() => event.id)
 		.notNull(),
-	userId: text()
+	staffId: text()
 		.references(() => user.id)
 		.notNull(),
 });

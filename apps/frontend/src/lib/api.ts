@@ -39,7 +39,7 @@ export class ApiClientError extends Error {
 }
 
 export type Event = {
-  id: number;
+  id: string;
   adminId: string;
   name: string;
   dateTime: string;
@@ -63,25 +63,26 @@ export type UpdateEventInput = {
 };
 
 export type TicketType = {
-  id: number;
+  id: string;
   name: string;
   price: string;
   totalAvailable: number;
   totalSold: number;
-  eventId: number;
+  eventId: string;
 };
 
 export type Ticket = {
-  id: number;
+  id: string;
   isUsed: boolean;
   createdAt: string;
   usedAt: string | null;
-  ticketTypeId: number;
+  ticketTypeId: string;
   userId: string;
+  code: string;
 };
 
 export type CreateTicketTypeInput = {
-  eventId: number;
+  eventId: string;
   name: string;
   price: string;
   totalAvailable: number;
@@ -199,7 +200,7 @@ export const eventsApi = {
       pagination: res.pagination,
     };
   },
-  get: (id: number) => request<Event>(`/event/id/${id}`),
+  get: (id: string) => request<Event>(`/event/id/${id}`),
   getBySlug: (slug: string) =>
     request<Event>(`/event/slug/${encodeURIComponent(slug)}`),
   create: (body: CreateEventInput) =>
@@ -207,12 +208,12 @@ export const eventsApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  update: (id: number, body: UpdateEventInput) =>
+  update: (id: string, body: UpdateEventInput) =>
     request<Event>(`/event/${id}`, {
       method: "PUT",
       body: JSON.stringify(body),
     }),
-  remove: (id: number) =>
+  remove: (id: string) =>
     request<void>(`/event/${id}`, {
       method: "DELETE",
       body: JSON.stringify({ id }),
@@ -231,9 +232,9 @@ export const eventsApi = {
       pagination: res.pagination,
     };
   },
-  addStaff: (eventId: number, staffId: string) => {
+  addStaff: (eventId: string, staffId: string) => {
     const params = new URLSearchParams({
-      eventId: String(eventId),
+      eventId,
       staffId,
     });
     return request<null>(`/event/staff?${params.toString()}`, {
@@ -243,7 +244,7 @@ export const eventsApi = {
 };
 
 export const ticketsApi = {
-  getTypesByEvent: (eventId: number) =>
+  getTypesByEvent: (eventId: string) =>
     request<TicketType[]>(`/ticket/${eventId}`),
   createType: (body: CreateTicketTypeInput) =>
     request<TicketType>("/ticket/", {
@@ -251,27 +252,27 @@ export const ticketsApi = {
       body: JSON.stringify(body),
     }),
   updateType: (
-    eventId: number,
-    ticketId: number,
+    eventId: string,
+    ticketId: string,
     body: UpdateTicketTypeInput,
   ) => {
     const params = new URLSearchParams({
-      eventId: String(eventId),
-      ticketId: String(ticketId),
+      eventId,
+      ticketId,
     });
     return request<TicketType>(`/ticket/?${params.toString()}`, {
       method: "PUT",
       body: JSON.stringify(body),
     });
   },
-  buy: (ticketTypeId: number) =>
+  buy: (ticketTypeId: string) =>
     request<Ticket>(`/ticket/${ticketTypeId}`, {
       method: "POST",
     }),
-  validate: (eventId: number, ticketId: number) => {
+  validate: (eventId: string, ticketCode: string) => {
     const params = new URLSearchParams({
-      eventId: String(eventId),
-      ticketId: String(ticketId),
+      eventId,
+      ticketCode,
     });
     return request<null>(`/ticket/?${params.toString()}`, {
       method: "PATCH",

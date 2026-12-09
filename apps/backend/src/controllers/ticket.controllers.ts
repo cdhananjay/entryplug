@@ -7,12 +7,13 @@ import { and, eq } from "drizzle-orm";
 import type { AuthRequest } from "../types/express";
 import { ApiResponse } from "../util/api-response";
 import { ApiError } from "../util/api-error";
+import { nanoid } from "nanoid";
 
 export async function getTicketTypesByEventId(req: Request, res: Response) {
 	const ticketTypes = await db
 		.select()
 		.from(ticketType)
-		.where(eq(ticketType.eventId, Number(req.params.id)));
+		.where(eq(ticketType.eventId, String(req.params.id)));
 	return res
 		.status(StatusCodes.OK)
 		.json(new ApiResponse(StatusCodes.OK, ticketTypes));
@@ -51,7 +52,7 @@ export async function createTicket(req: AuthRequest, res: Response) {
 	const [requestedTicketType] = await db
 		.select()
 		.from(ticketType)
-		.where(eq(ticketType.id, Number(req.params.id)));
+		.where(eq(ticketType.id, String(req.params.id)));
 	if (!requestedTicketType)
 		return res
 			.status(StatusCodes.NOT_FOUND)
@@ -59,10 +60,10 @@ export async function createTicket(req: AuthRequest, res: Response) {
 	const [requestedEvent] = await db
 		.select()
 		.from(event)
-		.where(eq(event.id, requestedTicketType.eventId));
+		.where(eq(event.id, String(requestedTicketType.eventId)));
 	if (
 		requestedEvent &&
-		requestedEvent.salesEndDay.valueOf() > Date.now().valueOf()
+		requestedEvent.salesEndDay.valueOf() < Date.now().valueOf()
 	) {
 		return res
 			.status(StatusCodes.BAD_GATEWAY)
@@ -89,8 +90,9 @@ export async function createTicket(req: AuthRequest, res: Response) {
 	const [createdTicket] = await db
 		.insert(ticket)
 		.values({
-			ticketTypeId: Number(req.params.id),
+			ticketTypeId: String(req.params.id),
 			userId: req.user.id,
+			code: nanoid(10),
 		})
 		.returning();
 	return res
@@ -106,7 +108,7 @@ export async function updateTicketTypeByEventIdNTicketId(
 	const [requestedEvent] = await db
 		.select()
 		.from(event)
-		.where(and(eq(event.id, Number(eventId)), eq(event.adminId, req.user.id)));
+		.where(and(eq(event.id, String(eventId)), eq(event.adminId, req.user.id)));
 	if (!requestedEvent)
 		return res
 			.status(StatusCodes.UNAUTHORIZED)
@@ -122,7 +124,7 @@ export async function updateTicketTypeByEventIdNTicketId(
 			name: req.body.name,
 			price: req.body.price,
 		})
-		.where(eq(ticketType.id, Number(ticketId)))
+		.where(eq(ticketType.id, String(ticketId)))
 		.returning();
 	return res
 		.status(StatusCodes.OK)
@@ -130,14 +132,14 @@ export async function updateTicketTypeByEventIdNTicketId(
 }
 
 export async function validateTicket(req: AuthRequest, res: Response) {
-	const { eventId, ticketId } = req.query;
+	const { eventId, ticketCode } = req.query;
 	const [requestedEvent] = await db
 		.select()
 		.from(eventStaff)
 		.where(
 			and(
-				eq(eventStaff.eventId, Number(eventId)),
-				eq(eventStaff.userId, req.user.id),
+				eq(eventStaff.eventId, String(eventId)),
+				eq(eventStaff.staffId, req.user.id),
 			),
 		);
 	if (!requestedEvent)
@@ -152,7 +154,7 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 	const [requestedTicket] = await db
 		.select()
 		.from(ticket)
-		.where(eq(ticket.id, Number(ticketId)));
+		.where(eq(ticket.code, String(ticketCode)));
 	if (!requestedTicket)
 		return res
 			.status(StatusCodes.NOT_FOUND)
@@ -172,6 +174,6 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 			isUsed: true,
 			usedAt: new Date(),
 		})
-		.where(eq(ticket.id, Number(ticketId)));
+		.where(eq(ticket.id, String(requestedTicket.id)));
 	return res.status(StatusCodes.OK).json(new ApiResponse(StatusCodes.OK));
 }

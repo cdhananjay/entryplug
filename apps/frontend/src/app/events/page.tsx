@@ -31,14 +31,14 @@ export default function EventsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [expandedEventId, setExpandedEventId] = useState<number | null>(null);
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [ticketTypesByEvent, setTicketTypesByEvent] = useState<
-    Record<number, TicketType[]>
+    Record<string, TicketType[]>
   >({});
-  const [loadingTicketsFor, setLoadingTicketsFor] = useState<number | null>(
+  const [loadingTicketsFor, setLoadingTicketsFor] = useState<string | null>(
     null,
   );
-  const [buyingTicketId, setBuyingTicketId] = useState<number | null>(null);
+  const [buyingTicketId, setBuyingTicketId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -68,7 +68,7 @@ export default function EventsPage() {
     };
   }, [page]);
 
-  async function toggleTicketTypes(eventId: number) {
+  async function toggleTicketTypes(eventId: string) {
     setStatusMessage(null);
     if (expandedEventId === eventId) {
       setExpandedEventId(null);
@@ -96,7 +96,7 @@ export default function EventsPage() {
     }
   }
 
-  async function handleBuyTicket(eventId: number, ticketType: TicketType) {
+  async function handleBuyTicket(eventId: string, ticketType: TicketType) {
     if (!session) {
       router.push("/login");
       return;
@@ -108,9 +108,11 @@ export default function EventsPage() {
       const purchased = await ticketsApi.buy(ticketType.id);
       setStatusMessage({
         type: "success",
-        text: purchased?.id
-          ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
-          : `Ticket purchased for ${ticketType.name}`,
+        text: purchased?.code
+          ? `Ticket purchased for ${ticketType.name} (Code: ${purchased.code})`
+          : purchased?.id
+            ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
+            : `Ticket purchased for ${ticketType.name}`,
       });
       const updated = await ticketsApi.getTypesByEvent(eventId);
       setTicketTypesByEvent((prev) => ({

@@ -43,7 +43,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<{
     name: string;
     dateTime: string;
@@ -59,21 +59,21 @@ export default function DashboardPage() {
   });
   const [submitting, setSubmitting] = useState(false);
 
-  const [ticketEventId, setTicketEventId] = useState<number | null>(null);
+  const [ticketEventId, setTicketEventId] = useState<string | null>(null);
   const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
   const [ticketsLoading, setTicketsLoading] = useState(false);
-  const [editingTicketId, setEditingTicketId] = useState<number | null>(null);
+  const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
   const [ticketForm, setTicketForm] = useState({
     name: "",
     price: "",
     totalAvailable: "",
   });
 
-  const [staffEventId, setStaffEventId] = useState<number | null>(null);
+  const [staffEventId, setStaffEventId] = useState<string | null>(null);
   const [staffUserId, setStaffUserId] = useState("");
 
-  const [validateEventId, setValidateEventId] = useState<number | null>(null);
-  const [ticketIdInput, setTicketIdInput] = useState("");
+  const [validateEventId, setValidateEventId] = useState<string | null>(null);
+  const [ticketCodeInput, setTicketCodeInput] = useState("");
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -99,7 +99,7 @@ export default function DashboardPage() {
     }
   }, [isOrganizer, page]);
 
-  const loadTicketTypes = useCallback(async (eventId: number) => {
+  const loadTicketTypes = useCallback(async (eventId: string) => {
     setTicketsLoading(true);
     try {
       const data = await ticketsApi.getTypesByEvent(eventId);
@@ -175,7 +175,7 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleRemove(id: number) {
+  async function handleRemove(id: string) {
     if (!window.confirm("Delete this event?")) return;
     setError(null);
     setSuccess(null);
@@ -276,14 +276,10 @@ export default function DashboardPage() {
   async function handleValidateTicket(e: React.FormEvent) {
     e.preventDefault();
     const targetEventId = validateEventId ?? events[0]?.id ?? null;
-    const parsedTicketId = Number(ticketIdInput.trim());
+    const trimmedTicketCode = ticketCodeInput.trim();
 
-    if (
-      targetEventId === null ||
-      !Number.isInteger(parsedTicketId) ||
-      parsedTicketId <= 0
-    ) {
-      setError("Please select an event and enter a valid ticket ID.");
+    if (targetEventId === null || !trimmedTicketCode) {
+      setError("Please select an event and enter a valid ticket code.");
       return;
     }
 
@@ -291,9 +287,9 @@ export default function DashboardPage() {
     setSuccess(null);
     setSubmitting(true);
     try {
-      await ticketsApi.validate(targetEventId, parsedTicketId);
-      setTicketIdInput("");
-      setSuccess(`Ticket #${parsedTicketId} validated`);
+      await ticketsApi.validate(targetEventId, trimmedTicketCode);
+      setTicketCodeInput("");
+      setSuccess(`Ticket ${trimmedTicketCode} validated`);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to validate ticket",
@@ -644,7 +640,7 @@ export default function DashboardPage() {
               <select
                 id="ticket-eventId"
                 value={ticketEventId}
-                onChange={(e) => setTicketEventId(Number(e.target.value))}
+                onChange={(e) => setTicketEventId(e.target.value)}
                 className="mt-1 flex h-10 w-full max-w-md rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 required
               >
@@ -800,7 +796,7 @@ export default function DashboardPage() {
                 <select
                   id="staff-eventId"
                   value={staffEventId}
-                  onChange={(e) => setStaffEventId(Number(e.target.value))}
+                  onChange={(e) => setStaffEventId(e.target.value)}
                   className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                   required
                 >
@@ -848,7 +844,7 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle>Validate ticket</CardTitle>
             <CardDescription>
-              Validate a ticket for an assigned event using its ticket ID
+              Validate a ticket for an assigned event using its ticket code
             </CardDescription>
           </CardHeader>
           <form onSubmit={handleValidateTicket}>
@@ -858,7 +854,7 @@ export default function DashboardPage() {
                 <select
                   id="validate-eventId"
                   value={validateEventId ?? events[0]?.id ?? ""}
-                  onChange={(e) => setValidateEventId(Number(e.target.value))}
+                  onChange={(e) => setValidateEventId(e.target.value)}
                   className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                   required
                 >
@@ -870,15 +866,13 @@ export default function DashboardPage() {
                 </select>
               </div>
               <div>
-                <Label htmlFor="validate-ticketId">Ticket ID</Label>
+                <Label htmlFor="validate-ticketCode">Ticket code</Label>
                 <Input
-                  id="validate-ticketId"
-                  type="number"
-                  min="1"
-                  step="1"
-                  placeholder="Enter ticket ID"
-                  value={ticketIdInput}
-                  onChange={(e) => setTicketIdInput(e.target.value)}
+                  id="validate-ticketCode"
+                  type="text"
+                  placeholder="Enter ticket code"
+                  value={ticketCodeInput}
+                  onChange={(e) => setTicketCodeInput(e.target.value)}
                   className="mt-1"
                   required
                 />

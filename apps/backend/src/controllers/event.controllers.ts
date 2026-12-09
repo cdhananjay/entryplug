@@ -62,18 +62,23 @@ export async function getEventsByStaffId(req: AuthRequest, res: Response) {
 	const { page, offset } = req.query;
 	const totalEvents = await db.$count(
 		eventStaff,
-		eq(eventStaff.userId, req.user.id),
+		eq(eventStaff.staffId, req.user.id),
 	);
 	const totalPages = Math.ceil(totalEvents / 10);
 	const eventIds = await db
 		.select()
 		.from(eventStaff)
-		.where(eq(eventStaff.userId, req.user.id))
+		.where(eq(eventStaff.staffId, req.user.id))
 		.offset((Number(page) - 1) * 10 + Number(offset));
 	const events = [];
 	for (const id of eventIds) {
 		events.push(
-			(await db.select().from(event).where(eq(event.id, id.eventId)))[0],
+			(
+				await db
+					.select()
+					.from(event)
+					.where(eq(event.id, String(id.eventId)))
+			)[0],
 		);
 	}
 	return res.status(StatusCodes.OK).json(
@@ -96,7 +101,7 @@ export async function getEventById(req: Request, res: Response) {
 	const [requestedEvent] = await db
 		.select()
 		.from(event)
-		.where(eq(event.id, id));
+		.where(eq(event.id, String(id)));
 	if (!requestedEvent)
 		return res
 			.status(StatusCodes.NOT_FOUND)
@@ -182,7 +187,7 @@ export async function updateEventById(req: AuthRequest, res: Response) {
 			venue: req.body.venue,
 		})
 		.where(
-			and(eq(event.id, Number(req.params.id)), eq(event.adminId, req.user.id)),
+			and(eq(event.id, String(req.params.id)), eq(event.adminId, req.user.id)),
 		)
 		.returning();
 	if (!updatedEvent)
@@ -204,7 +209,7 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 	const [requestedEvent] = await db
 		.select()
 		.from(event)
-		.where(and(eq(event.id, Number(eventId)), eq(event.adminId, req.user.id)));
+		.where(and(eq(event.id, String(eventId)), eq(event.adminId, req.user.id)));
 	if (!requestedEvent)
 		return res
 			.status(StatusCodes.UNAUTHORIZED)
@@ -219,8 +224,8 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 		.from(eventStaff)
 		.where(
 			and(
-				eq(eventStaff.eventId, Number(eventId)),
-				eq(eventStaff.userId, String(staffId)),
+				eq(eventStaff.eventId, String(eventId)),
+				eq(eventStaff.staffId, String(staffId)),
 			),
 		);
 	if (preExisting)
@@ -228,8 +233,8 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 			.status(StatusCodes.NO_CONTENT)
 			.json(new ApiResponse(StatusCodes.NO_CONTENT));
 	await db.insert(eventStaff).values({
-		eventId: Number(eventId),
-		userId: String(staffId),
+		eventId: String(eventId),
+		staffId: String(staffId),
 	});
 	return res
 		.status(StatusCodes.CREATED)
