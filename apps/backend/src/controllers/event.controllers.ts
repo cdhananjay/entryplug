@@ -123,15 +123,35 @@ export async function getEventBySlug(req: Request, res: Response) {
 export async function createEvent(req: AuthRequest, res: Response) {
 	const dateTime = new Date(req.body.dateTime);
 	if (dateTime.valueOf() < Date.now().valueOf()) {
-		return res.status(StatusCodes.BAD_REQUEST).json(
-			new ApiError(StatusCodes.BAD_REQUEST, "Event date time must be in the future.")
-		)
+		return res
+			.status(StatusCodes.BAD_REQUEST)
+			.json(
+				new ApiError(
+					StatusCodes.BAD_REQUEST,
+					"Event date time must be in the future.",
+				),
+			);
 	}
-	const salesEndDay = new Date(req.body.sales_end_day);
+	const salesEndDay = new Date(req.body.salesEndDay);
+	if (salesEndDay.valueOf() < Date.now().valueOf()) {
+		return res
+			.status(StatusCodes.BAD_REQUEST)
+			.json(
+				new ApiError(
+					StatusCodes.BAD_REQUEST,
+					"Sales end date time must be in the future.",
+				),
+			);
+	}
 	if (dateTime.valueOf() < salesEndDay.valueOf()) {
-		return res.status(StatusCodes.BAD_REQUEST).json(
-			new ApiError(StatusCodes.BAD_REQUEST, "Sales end day must be before or on the date time of event.")
-		)
+		return res
+			.status(StatusCodes.BAD_REQUEST)
+			.json(
+				new ApiError(
+					StatusCodes.BAD_REQUEST,
+					"Sales end day must be before or on the date time of event.",
+				),
+			);
 	}
 	const [createdEvent] = await db
 		.insert(event)
@@ -140,7 +160,7 @@ export async function createEvent(req: AuthRequest, res: Response) {
 			dateTime: req.body.dateTime,
 			adminId: req.user.id,
 			name: req.body.name,
-			salesEndDay: req.body.sales_end_day,
+			salesEndDay: req.body.salesEndDay,
 			slug: slugify(`${req.body.name}-${Date.now().valueOf()}`, {
 				lower: true,
 				strict: true,

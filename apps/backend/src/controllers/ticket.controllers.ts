@@ -56,6 +56,23 @@ export async function createTicket(req: AuthRequest, res: Response) {
 		return res
 			.status(StatusCodes.NOT_FOUND)
 			.json(new ApiError(StatusCodes.NOT_FOUND, "Ticket type not found."));
+	const [requestedEvent] = await db
+		.select()
+		.from(event)
+		.where(eq(event.id, requestedTicketType.eventId));
+	if (
+		requestedEvent &&
+		requestedEvent.salesEndDay.valueOf() > Date.now().valueOf()
+	) {
+		return res
+			.status(StatusCodes.BAD_GATEWAY)
+			.json(
+				new ApiError(
+					StatusCodes.BAD_REQUEST,
+					"Sales end day has passed for the requested event.",
+				),
+			);
+	}
 	if (requestedTicketType.totalAvailable === 0)
 		return res
 			.status(StatusCodes.NOT_FOUND)

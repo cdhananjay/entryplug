@@ -20,17 +20,7 @@ import {
   ticketsApi,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { formatPrice } from "@/lib/utils";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
+import { formatDateTime, formatPrice } from "@/lib/utils";
 
 export default function EventsPage() {
   const router = useRouter();
@@ -182,12 +172,12 @@ export default function EventsPage() {
                   </Link>
                 </CardTitle>
                 <CardDescription>
-                  {event.venue} · {formatDate(event.dateTime)}
+                  {event.venue} · {formatDateTime(event.dateTime)}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 flex-1">
                 <p className="text-sm text-muted-foreground">
-                  Sales end: {formatDate(event.salesEndDay)}
+                  Sales end: {formatDateTime(event.salesEndDay)}
                 </p>
 
                 {isExpanded && (

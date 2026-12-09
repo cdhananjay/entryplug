@@ -23,7 +23,12 @@ import {
 } from "@/lib/api";
 import { getStoredRole, type Role } from "@/lib/auth";
 import { authClient } from "@/lib/auth-client";
-import { formatPrice } from "@/lib/utils";
+import {
+  formatDateTime,
+  formatPrice,
+  toDateTimeLocalValue,
+  toUtcIsoString,
+} from "@/lib/utils";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -50,7 +55,7 @@ export default function DashboardPage() {
     name: "",
     dateTime: "",
     venue: "",
-    sales_end_day: "",
+    salesEndDay: "",
   });
   const [submitting, setSubmitting] = useState(false);
 
@@ -132,11 +137,11 @@ export default function DashboardPage() {
     try {
       await eventsApi.create({
         name: createForm.name,
-        dateTime: createForm.dateTime,
+        dateTime: toUtcIsoString(createForm.dateTime),
         venue: createForm.venue,
-        sales_end_day: createForm.sales_end_day,
+        salesEndDay: toUtcIsoString(createForm.salesEndDay),
       });
-      setCreateForm({ name: "", dateTime: "", venue: "", sales_end_day: "" });
+      setCreateForm({ name: "", dateTime: "", venue: "", salesEndDay: "" });
       setSuccess("Event created");
       await loadEvents();
     } catch (err) {
@@ -155,9 +160,9 @@ export default function DashboardPage() {
     try {
       await eventsApi.update(editingId, {
         name: editForm.name,
-        dateTime: editForm.dateTime,
+        dateTime: toUtcIsoString(editForm.dateTime),
         venue: editForm.venue,
-        salesEndDay: editForm.salesEndDay,
+        salesEndDay: toUtcIsoString(editForm.salesEndDay),
       });
       setEditingId(null);
       setEditForm(null);
@@ -298,8 +303,6 @@ export default function DashboardPage() {
     }
   }
 
-  const datetimeInput = (iso: string | undefined) => (iso ?? "").slice(0, 16);
-
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px]">
@@ -377,15 +380,15 @@ export default function DashboardPage() {
                 />
               </div>
               <div className="col-span-2 md:col-span-1">
-                <Label htmlFor="create-sales_end_day">Sales end day</Label>
+                <Label htmlFor="create-salesEndDay">Sales end day</Label>
                 <Input
-                  id="create-sales_end_day"
+                  id="create-salesEndDay"
                   type="datetime-local"
-                  value={createForm.sales_end_day}
+                  value={createForm.salesEndDay}
                   onChange={(e) =>
                     setCreateForm({
                       ...createForm,
-                      sales_end_day: e.target.value,
+                      salesEndDay: e.target.value,
                     })
                   }
                   required
@@ -403,7 +406,7 @@ export default function DashboardPage() {
                       name: "",
                       dateTime: "",
                       venue: "",
-                      sales_end_day: "",
+                      salesEndDay: "",
                     })
                   }
                   disabled={submitting}
@@ -422,7 +425,7 @@ export default function DashboardPage() {
             <CardHeader>
               <CardTitle>{event.name}</CardTitle>
               <CardDescription>
-                {new Date(event.dateTime).toLocaleString()}
+                {formatDateTime(event.dateTime)}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -431,7 +434,7 @@ export default function DashboardPage() {
               </p>
               <p className="text-sm">
                 <span className="font-medium">Sales end day:</span>{" "}
-                {new Date(event.salesEndDay).toLocaleString()}
+                {formatDateTime(event.salesEndDay)}
               </p>
             </CardContent>
             <CardFooter className="flex-wrap gap-2">
@@ -453,9 +456,9 @@ export default function DashboardPage() {
                       setEditingId(event.id);
                       setEditForm({
                         name: event.name,
-                        dateTime: datetimeInput(event.dateTime),
+                        dateTime: toDateTimeLocalValue(event.dateTime),
                         venue: event.venue,
-                        salesEndDay: datetimeInput(event.salesEndDay),
+                        salesEndDay: toDateTimeLocalValue(event.salesEndDay),
                       });
                     }}
                   >

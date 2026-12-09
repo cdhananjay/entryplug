@@ -52,7 +52,7 @@ export type CreateEventInput = {
   name: string;
   dateTime: string;
   venue: string;
-  sales_end_day: string;
+  salesEndDay: string;
 };
 
 export type UpdateEventInput = {
