@@ -3,6 +3,7 @@ import { isAuthenticated } from "../middlewares/auth.middleware";
 import {
 	createTicket,
 	createTicketType,
+	getTickets,
 	getTicketTypesByEventId,
 	updateTicketTypeByEventIdNTicketId,
 	validateTicket,
@@ -10,6 +11,7 @@ import {
 
 const ticketRouter = Router();
 
+ticketRouter.get("/", isAuthenticated, getTickets as RequestHandler);
 ticketRouter.get("/:id", getTicketTypesByEventId);
 ticketRouter.post("/", isAuthenticated, createTicketType as RequestHandler);
 ticketRouter.post("/:id", isAuthenticated, createTicket as RequestHandler);

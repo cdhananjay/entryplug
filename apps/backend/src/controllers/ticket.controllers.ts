@@ -9,6 +9,16 @@ import { ApiResponse } from "../util/api-response";
 import { ApiError } from "../util/api-error";
 import { nanoid } from "nanoid";
 
+export async function getTickets(req: AuthRequest, res: Response) {
+	const requestedTickets = await db
+		.select()
+		.from(ticket)
+		.where(eq(ticket.userId, String(req.user.id)));
+	return res
+		.status(StatusCodes.OK)
+		.json(new ApiResponse(StatusCodes.OK, requestedTickets));
+}
+
 export async function getTicketTypesByEventId(req: Request, res: Response) {
 	const ticketTypes = await db
 		.select()

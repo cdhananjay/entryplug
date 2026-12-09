@@ -244,6 +244,10 @@ export const eventsApi = {
 };
 
 export const ticketsApi = {
+  listMine: async (): Promise<Ticket[]> => {
+    const data = await request<Ticket[]>("/ticket/");
+    return data ?? [];
+  },
   getTypesByEvent: (eventId: string) =>
     request<TicketType[]>(`/ticket/${eventId}`),
   createType: (body: CreateTicketTypeInput) =>
