@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getStoredRole, removeStoredRole } from "@/lib/auth";
 import { authClient } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
 
-export default function Navbar() {
+function NavbarContent() {
   const router = useRouter();
+  const pathname = usePathname();
   const { data: session, isPending: isLoading } = authClient.useSession();
   const [mounted, setMounted] = useState(false);
 
@@ -28,13 +30,27 @@ export default function Navbar() {
 
   const isManager = role === "organizer" || role === "staff";
 
+  const navLinkClass = (href: string) =>
+    cn(
+      "text-sm font-medium transition-colors hover:text-foreground",
+      pathname === href ? "text-foreground" : "text-muted-foreground",
+    );
+
   if (isLoading) {
     return (
       <nav className="border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50">
         <div className="container flex h-16 items-center justify-between px-4">
-          <Link href="/" className="font-semibold text-lg">
-            Event Management
-          </Link>
+          <div className="flex items-center gap-6">
+            <Link href="/" className="font-semibold text-lg">
+              Event Management
+            </Link>
+            <Link href="/events" className={navLinkClass("/events")}>
+              Events
+            </Link>
+            <Link href="/tickets" className={navLinkClass("/tickets")}>
+              Tickets
+            </Link>
+          </div>
         </div>
       </nav>
     );
@@ -47,25 +63,14 @@ export default function Navbar() {
           <Link href="/" className="font-semibold text-lg">
             Event Management
           </Link>
-          <Link
-            href="/events"
-            className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
+          <Link href="/events" className={navLinkClass("/events")}>
             Events
           </Link>
-          {email && !isManager && (
-            <Link
-              href="/tickets"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              My tickets
-            </Link>
-          )}
+          <Link href="/tickets" className={navLinkClass("/tickets")}>
+            Tickets
+          </Link>
           {email && isManager && (
-            <Link
-              href="/dashboard"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
+            <Link href="/dashboard" className={navLinkClass("/dashboard")}>
               Dashboard
             </Link>
           )}
@@ -98,5 +103,37 @@ export default function Navbar() {
         </div>
       </div>
     </nav>
+  );
+}
+
+export default function Navbar() {
+  return (
+    <Suspense
+      fallback={
+        <nav className="border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50">
+          <div className="container flex h-16 items-center justify-between px-4">
+            <div className="flex items-center gap-6">
+              <Link href="/" className="font-semibold text-lg">
+                Event Management
+              </Link>
+              <Link
+                href="/events"
+                className="text-sm font-medium text-muted-foreground"
+              >
+                Events
+              </Link>
+              <Link
+                href="/tickets"
+                className="text-sm font-medium text-muted-foreground"
+              >
+                Tickets
+              </Link>
+            </div>
+          </div>
+        </nav>
+      }
+    >
+      <NavbarContent />
+    </Suspense>
   );
 }

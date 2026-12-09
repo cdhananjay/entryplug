@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { EditTicketTypeForm } from "@/components/edit-ticket-type-form";
+import { QrScanner } from "@/components/qr-scanner";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -273,31 +274,46 @@ export default function DashboardPage() {
     }
   }
 
+  const validateTicketByCode = useCallback(
+    async (rawCode: string) => {
+      const targetEventId = validateEventId ?? events[0]?.id ?? null;
+      const trimmedTicketCode = rawCode.trim();
+
+      if (targetEventId === null || !trimmedTicketCode) {
+        setError("Please select an event and enter a valid ticket code.");
+        return;
+      }
+
+      setError(null);
+      setSuccess(null);
+      setSubmitting(true);
+      try {
+        await ticketsApi.validate(targetEventId, trimmedTicketCode);
+        setTicketCodeInput("");
+        setSuccess(`Ticket ${trimmedTicketCode} validated`);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Failed to validate ticket",
+        );
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [validateEventId, events],
+  );
+
   async function handleValidateTicket(e: React.FormEvent) {
     e.preventDefault();
-    const targetEventId = validateEventId ?? events[0]?.id ?? null;
-    const trimmedTicketCode = ticketCodeInput.trim();
-
-    if (targetEventId === null || !trimmedTicketCode) {
-      setError("Please select an event and enter a valid ticket code.");
-      return;
-    }
-
-    setError(null);
-    setSuccess(null);
-    setSubmitting(true);
-    try {
-      await ticketsApi.validate(targetEventId, trimmedTicketCode);
-      setTicketCodeInput("");
-      setSuccess(`Ticket ${trimmedTicketCode} validated`);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to validate ticket",
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    await validateTicketByCode(ticketCodeInput);
   }
+
+  const handleQrDetected = useCallback(
+    async (code: string) => {
+      setTicketCodeInput(code);
+      await validateTicketByCode(code);
+    },
+    [validateTicketByCode],
+  );
 
   if (isLoading) {
     return (
@@ -844,11 +860,15 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle>Validate ticket</CardTitle>
             <CardDescription>
-              Validate a ticket for an assigned event using its ticket code
+              Validate a ticket for an assigned event by entering its ticket
+              code or scanning a QR code
             </CardDescription>
           </CardHeader>
-          <form onSubmit={handleValidateTicket}>
-            <CardContent className="grid gap-4 md:grid-cols-3">
+          <CardContent className="space-y-4">
+            <form
+              onSubmit={handleValidateTicket}
+              className="grid gap-4 md:grid-cols-3"
+            >
               <div>
                 <Label htmlFor="validate-eventId">Event</Label>
                 <select
@@ -882,8 +902,9 @@ export default function DashboardPage() {
                   Validate ticket
                 </Button>
               </div>
-            </CardContent>
-          </form>
+            </form>
+            <QrScanner disabled={submitting} onDetected={handleQrDetected} />
+          </CardContent>
         </Card>
       )}
     </div>

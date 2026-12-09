@@ -4,13 +4,17 @@ import {
   Calendar,
   Check,
   Copy,
+  Download,
   MapPin,
+  QrCode,
   RefreshCw,
   Ticket as TicketIcon,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { QRCodeCanvas } from "qrcode.react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -108,6 +112,8 @@ export default function MyTicketsPage() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<TicketFilter>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [qrTicket, setQrTicket] = useState<Ticket | null>(null);
+  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const loadTickets = useCallback(async () => {
     setLoading(true);
@@ -161,6 +167,28 @@ export default function MyTicketsPage() {
     if (filter === "used") return tickets.filter((t) => t.isUsed);
     return tickets;
   }, [tickets, filter]);
+
+  useEffect(() => {
+    if (!qrTicket) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setQrTicket(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [qrTicket]);
+
+  function handleDownloadQr() {
+    if (!qrTicket || !qrCanvasRef.current) return;
+    const dataUrl = qrCanvasRef.current.toDataURL("image/png");
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = `ticket-${qrTicket.code}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
 
   async function handleCopyCode(ticket: Ticket) {
     try {
@@ -371,18 +399,106 @@ export default function MyTicketsPage() {
                   </div>
                 </CardContent>
 
-                {event && (
-                  <CardFooter>
-                    <Link href={`/events/${event.slug}`} className="w-full">
+                <CardFooter className="gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setQrTicket(ticket)}
+                  >
+                    <QrCode className="h-4 w-4 mr-1.5" />
+                    View QR code
+                  </Button>
+                  {event && (
+                    <Link href={`/events/${event.slug}`} className="flex-1">
                       <Button variant="outline" size="sm" className="w-full">
                         View event
                       </Button>
                     </Link>
-                  </CardFooter>
-                )}
+                  )}
+                </CardFooter>
               </Card>
             );
           })}
+        </div>
+      )}
+
+      {qrTicket && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="qr-dialog-title"
+        >
+          <button
+            type="button"
+            aria-label="Close QR code dialog"
+            className="fixed inset-0 bg-black/50"
+            onClick={() => setQrTicket(null)}
+          />
+          <Card className="relative z-10 w-full max-w-sm">
+            <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+              <div className="space-y-1">
+                <CardTitle id="qr-dialog-title" className="text-lg">
+                  {metaByTypeId[qrTicket.ticketTypeId]?.event.name ??
+                    "Ticket QR Code"}
+                </CardTitle>
+                <CardDescription>
+                  {metaByTypeId[qrTicket.ticketTypeId]?.ticketType.name
+                    ? `${metaByTypeId[qrTicket.ticketTypeId].ticketType.name} · Present this QR code at entry`
+                    : "Present this QR code at entry"}
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0"
+                onClick={() => setQrTicket(null)}
+                aria-label="Close QR code dialog"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </CardHeader>
+
+            <CardContent className="flex flex-col items-center gap-4">
+              <div className="rounded-lg border border-border bg-white p-3">
+                <QRCodeCanvas
+                  ref={qrCanvasRef}
+                  value={qrTicket.code}
+                  size={220}
+                  marginSize={4}
+                  level="M"
+                  bgColor="#ffffff"
+                  fgColor="#000000"
+                />
+              </div>
+              <div className="text-center space-y-1">
+                <p className="text-xs text-muted-foreground">Ticket code</p>
+                <p className="font-mono text-lg font-semibold tracking-wider">
+                  {qrTicket.code}
+                </p>
+              </div>
+            </CardContent>
+
+            <CardFooter className="gap-2">
+              <Button
+                type="button"
+                className="flex-1"
+                onClick={handleDownloadQr}
+              >
+                <Download className="h-4 w-4 mr-1.5" />
+                Download QR code
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setQrTicket(null)}
+              >
+                Close
+              </Button>
+            </CardFooter>
+          </Card>
         </div>
       )}
     </div>
