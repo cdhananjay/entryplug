@@ -9,6 +9,8 @@ import { healthRouter } from "./routes/health.routes";
 import { eventRouter } from "./routes/event.routes";
 import { ticketRouter } from "./routes/ticket.routes";
 import { noCache } from "./middlewares/no-cache.middleware";
+import { requestTimeout } from "./middlewares/timeout.middleware";
+import { shutdownCheck } from "./middlewares/shutdown.middleware";
 
 const app = express();
 
@@ -22,6 +24,9 @@ app.use(
 		credentials: true,
 	}),
 );
+
+app.use(shutdownCheck);
+app.use(requestTimeout);
 
 app.all("/api/auth/{*splat}", toNodeHandler(auth));
 
