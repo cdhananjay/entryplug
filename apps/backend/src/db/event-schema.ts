@@ -10,6 +10,7 @@ export const event = pgTable("event", {
 	dateTime: timestamp("date_time").notNull(),
 	venue: text().notNull(),
 	salesEndDay: timestamp("sales_end_day").notNull(),
+	slug: text().notNull().unique(),
 });
 
 export const eventStaff = pgTable("event_staff", {

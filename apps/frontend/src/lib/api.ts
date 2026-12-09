@@ -45,6 +45,7 @@ export type Event = {
   dateTime: string;
   venue: string;
   salesEndDay: string;
+  slug: string;
 };
 
 export type CreateEventInput = {
@@ -198,7 +199,9 @@ export const eventsApi = {
       pagination: res.pagination,
     };
   },
-  get: (id: number) => request<Event>(`/event/${id}`),
+  get: (id: number) => request<Event>(`/event/id/${id}`),
+  getBySlug: (slug: string) =>
+    request<Event>(`/event/slug/${encodeURIComponent(slug)}`),
   create: (body: CreateEventInput) =>
     request<Event>("/event", {
       method: "POST",

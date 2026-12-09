@@ -21,7 +21,8 @@
 		"drizzle-orm": "^1.0.0-rc.6",
 		"express": "^5.1.0",
 		"http-status-codes": "^2.3.0",
-		"morgan": "^1.12.1"
+		"morgan": "^1.12.1",
+		"slugify": "^1.6.9"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.10",

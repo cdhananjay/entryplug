@@ -6,6 +6,7 @@ import { event, eventStaff } from "../db/event-schema";
 import type { AuthRequest } from "../types/express";
 import { ApiResponse, PaginatedApiResponse } from "../util/api-response";
 import { ApiError } from "../util/api-error";
+import slugify from "slugify";
 
 export async function getAllEvents(req: Request, res: Response) {
 	const { page, offset } = req.query;
@@ -105,6 +106,20 @@ export async function getEventById(req: Request, res: Response) {
 		.json(new ApiResponse(StatusCodes.OK, requestedEvent));
 }
 
+export async function getEventBySlug(req: Request, res: Response) {
+	const [requestedEvent] = await db
+		.select()
+		.from(event)
+		.where(eq(event.slug, String(req.params.slug)));
+	if (!requestedEvent)
+		return res
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Event not found."));
+	return res
+		.status(StatusCodes.OK)
+		.json(new ApiResponse(StatusCodes.OK, requestedEvent));
+}
+
 export async function createEvent(req: AuthRequest, res: Response) {
 	const [createdEvent] = await db
 		.insert(event)
@@ -114,6 +129,10 @@ export async function createEvent(req: AuthRequest, res: Response) {
 			adminId: req.user.id,
 			name: req.body.name,
 			salesEndDay: req.body.sales_end_day,
+			slug: slugify(`${req.body.name}-${Date.now().valueOf()}`, {
+				lower: true,
+				strict: true,
+			}),
 		})
 		.returning();
 	return res

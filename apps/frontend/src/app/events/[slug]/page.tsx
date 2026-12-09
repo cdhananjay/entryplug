@@ -36,7 +36,8 @@ function formatDate(value: string) {
 function EventPageContent() {
   const params = useParams();
   const router = useRouter();
-  const id = Number(Array.isArray(params.id) ? params.id[0] : params.id);
+  const rawSlug = Array.isArray(params.slug) ? params.slug[0] : params.slug;
+  const slug = rawSlug?.trim() ?? "";
   const { data: session } = authClient.useSession();
   const [event, setEvent] = useState<Event | null>(null);
   const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
@@ -49,23 +50,24 @@ function EventPageContent() {
   const [buySuccess, setBuySuccess] = useState<string | null>(null);
   const [buyError, setBuyError] = useState<string | null>(null);
 
-  const reloadTicketTypes = useCallback(async () => {
+  const reloadTicketTypes = useCallback(async (eventId: number) => {
     setTicketsError(null);
     try {
-      const data = await ticketsApi.getTypesByEvent(id);
+      const data = await ticketsApi.getTypesByEvent(eventId);
       setTicketTypes(data ?? []);
     } catch (err) {
       setTicketsError(
         err instanceof Error ? err.message : "Failed to load ticket types",
       );
     }
-  }, [id]);
+  }, []);
 
   async function handleBuyTicket(ticketType: TicketType) {
     if (!session) {
       router.push("/login");
       return;
     }
+    if (!event) return;
 
     setBuyError(null);
     setBuySuccess(null);
@@ -77,7 +79,7 @@ function EventPageContent() {
           ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
           : `Ticket purchased for ${ticketType.name}`,
       );
-      await reloadTicketTypes();
+      await reloadTicketTypes(event.id);
     } catch (err) {
       setBuyError(err instanceof Error ? err.message : "Failed to buy ticket");
     } finally {
@@ -88,7 +90,7 @@ function EventPageContent() {
   useEffect(() => {
     let cancelled = false;
 
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!slug) {
       setNotFound(true);
       setLoading(false);
       return;
@@ -98,57 +100,59 @@ function EventPageContent() {
     setError(null);
     setTicketsError(null);
     setNotFound(false);
+    setEvent(null);
+    setTicketTypes([]);
+    setEditingTicketId(null);
 
-    Promise.allSettled([
-      eventsApi.get(id),
-      ticketsApi.getTypesByEvent(id),
-    ]).then(([eventResult, ticketsResult]) => {
-      if (cancelled) return;
+    async function loadEvent() {
+      try {
+        const item = await eventsApi.getBySlug(slug);
+        if (cancelled) return;
 
-      if (eventResult.status === "rejected") {
-        if (
-          eventResult.reason instanceof ApiClientError &&
-          eventResult.reason.statusCode === 404
-        ) {
+        if (!item) {
           setNotFound(true);
           setLoading(false);
           return;
         }
-        setError(
-          eventResult.reason instanceof Error
-            ? eventResult.reason.message
-            : "Failed to load event",
-        );
+
+        setEvent(item);
+
+        try {
+          const types = await ticketsApi.getTypesByEvent(item.id);
+          if (!cancelled) {
+            setTicketTypes(types ?? []);
+          }
+        } catch (ticketsErr) {
+          if (!cancelled) {
+            setTicketsError(
+              ticketsErr instanceof Error
+                ? ticketsErr.message
+                : "Failed to load ticket types",
+            );
+          }
+        }
+
+        if (!cancelled) {
+          setLoading(false);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiClientError && err.statusCode === 404) {
+          setNotFound(true);
+          setLoading(false);
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load event");
         setLoading(false);
-        return;
       }
+    }
 
-      const item = eventResult.value;
-      if (!item) {
-        setNotFound(true);
-        setLoading(false);
-        return;
-      }
-
-      setEvent(item);
-
-      if (ticketsResult.status === "fulfilled") {
-        setTicketTypes(ticketsResult.value ?? []);
-      } else {
-        setTicketsError(
-          ticketsResult.reason instanceof Error
-            ? ticketsResult.reason.message
-            : "Failed to load ticket types",
-        );
-      }
-
-      setLoading(false);
-    });
+    loadEvent();
 
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [slug]);
 
   if (loading) {
     return <div className="p-4">Loading event...</div>;
@@ -224,11 +228,11 @@ function EventPageContent() {
                   {isEventAdmin && editingTicketId === ticketType.id ? (
                     <CardContent>
                       <EditTicketTypeForm
-                        eventId={id}
+                        eventId={event.id}
                         ticketType={ticketType}
                         onSaved={async () => {
                           setEditingTicketId(null);
-                          await reloadTicketTypes();
+                          await reloadTicketTypes(event.id);
                         }}
                         onCancel={() => setEditingTicketId(null)}
                       />

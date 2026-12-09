@@ -175,7 +175,7 @@ export default function EventsPage() {
               <CardHeader>
                 <CardTitle>
                   <Link
-                    href={`/events/${event.id}`}
+                    href={`/events/${event.slug}`}
                     className="hover:underline"
                   >
                     {event.name}
@@ -249,7 +249,7 @@ export default function EventsPage() {
                 >
                   {isExpanded ? "Hide tickets" : "Buy tickets"}
                 </Button>
-                <Link href={`/events/${event.id}`}>
+                <Link href={`/events/${event.slug}`}>
                   <Button type="button" variant="ghost" size="sm">
                     Details
                   </Button>

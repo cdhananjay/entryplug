@@ -438,7 +438,7 @@ export default function DashboardPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => router.push(`/events/${event.id}`)}
+                onClick={() => router.push(`/events/${event.slug}`)}
               >
                 Details
               </Button>
