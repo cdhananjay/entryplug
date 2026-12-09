@@ -121,6 +121,18 @@ export async function getEventBySlug(req: Request, res: Response) {
 }
 
 export async function createEvent(req: AuthRequest, res: Response) {
+	const dateTime = new Date(req.body.dateTime);
+	if (dateTime.valueOf() < Date.now().valueOf()) {
+		return res.status(StatusCodes.BAD_REQUEST).json(
+			new ApiError(StatusCodes.BAD_REQUEST, "Event date time must be in the future.")
+		)
+	}
+	const salesEndDay = new Date(req.body.sales_end_day);
+	if (dateTime.valueOf() < salesEndDay.valueOf()) {
+		return res.status(StatusCodes.BAD_REQUEST).json(
+			new ApiError(StatusCodes.BAD_REQUEST, "Sales end day must be before or on the date time of event.")
+		)
+	}
 	const [createdEvent] = await db
 		.insert(event)
 		.values({
