@@ -11,8 +11,17 @@ import { ticketRouter } from "./routes/ticket.routes";
 import { noCache } from "./middlewares/no-cache.middleware";
 import { requestTimeout } from "./middlewares/timeout.middleware";
 import { shutdownCheck } from "./middlewares/shutdown.middleware";
+import { createClient } from "redis";
+import { cachedResponse } from "./middlewares/cached-response.middleware";
 
 const app = express();
+
+export const redis = await createClient({ url: process.env.REDIS_URL })
+	.on("error", (err) => {
+		console.error("Redis Client Error: ", err);
+		process.exit(1);
+	})
+	.connect();
 
 app.use(morgan("dev"));
 
@@ -33,6 +42,9 @@ app.all("/api/auth/{*splat}", toNodeHandler(auth));
 app.use(express.json());
 
 app.use("/api/health", noCache, healthRouter);
+
+app.use(cachedResponse);
+
 app.use("/api/event", eventRouter);
 app.use("/api/ticket", ticketRouter);
 
