@@ -7,6 +7,7 @@ import type { AuthRequest } from "../types/express";
 import { ApiResponse, PaginatedApiResponse } from "../util/api-response";
 import { ApiError } from "../util/api-error";
 import slugify from "slugify";
+import { invalidateCache } from "../util/invalidate-cache";
 
 export async function getAllEvents(req: Request, res: Response) {
 	const { page, offset } = req.query;
@@ -172,6 +173,8 @@ export async function createEvent(req: AuthRequest, res: Response) {
 			}),
 		})
 		.returning();
+	await invalidateCache("event", req.user.id);
+	await invalidateCache("event", "public");
 	return res
 		.status(StatusCodes.CREATED)
 		.json(new ApiResponse(StatusCodes.CREATED, createdEvent));
@@ -199,6 +202,8 @@ export async function updateEventById(req: AuthRequest, res: Response) {
 					"Unauthorized to update the given event. Or event not found.",
 				),
 			);
+	await invalidateCache("event", req.user.id);
+	await invalidateCache("event", "public");
 	return res
 		.status(StatusCodes.OK)
 		.json(new ApiResponse(StatusCodes.OK, updatedEvent));
@@ -236,6 +241,7 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 		eventId: String(eventId),
 		staffId: String(staffId),
 	});
+	await invalidateCache("eventStaff", req.user.id);
 	return res
 		.status(StatusCodes.CREATED)
 		.json(new ApiResponse(StatusCodes.CREATED));
@@ -245,6 +251,8 @@ export async function deleteEventById(req: AuthRequest, res: Response) {
 	await db
 		.delete(event)
 		.where(and(eq(event.id, req.body.id), eq(event.adminId, req.user.id)));
+	await invalidateCache("event", req.user.id);
+	await invalidateCache("event", "public");
 	return res
 		.status(StatusCodes.NO_CONTENT)
 		.json(new ApiResponse(StatusCodes.NO_CONTENT));

@@ -8,6 +8,7 @@ import type { AuthRequest } from "../types/express";
 import { ApiResponse } from "../util/api-response";
 import { ApiError } from "../util/api-error";
 import { nanoid } from "nanoid";
+import { invalidateCache } from "../util/invalidate-cache";
 
 export async function getTickets(req: AuthRequest, res: Response) {
 	const requestedTickets = await db
@@ -53,6 +54,8 @@ export async function createTicketType(req: AuthRequest, res: Response) {
 			totalSold: req.body.totalSold,
 		})
 		.returning();
+	await invalidateCache("ticketType", req.user.id);
+	await invalidateCache("ticketType", "public");
 	return res
 		.status(StatusCodes.CREATED)
 		.json(new ApiResponse(StatusCodes.CREATED, createdTicketType));
@@ -105,6 +108,8 @@ export async function createTicket(req: AuthRequest, res: Response) {
 			code: nanoid(10),
 		})
 		.returning();
+	await invalidateCache("ticket", req.user.id);
+	await invalidateCache("ticket", "public");
 	return res
 		.status(StatusCodes.CREATED)
 		.json(new ApiResponse(StatusCodes.CREATED, createdTicket));
@@ -136,6 +141,8 @@ export async function updateTicketTypeByEventIdNTicketId(
 		})
 		.where(eq(ticketType.id, String(ticketId)))
 		.returning();
+	await invalidateCache("ticket", req.user.id);
+	await invalidateCache("ticket", "public");
 	return res
 		.status(StatusCodes.OK)
 		.json(new ApiResponse(StatusCodes.OK, updatedTicket));
@@ -185,5 +192,7 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 			usedAt: new Date(),
 		})
 		.where(eq(ticket.id, String(requestedTicket.id)));
+	await invalidateCache("ticket", req.user.id);
+	await invalidateCache("ticket", "public");
 	return res.status(StatusCodes.OK).json(new ApiResponse(StatusCodes.OK));
 }

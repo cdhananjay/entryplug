@@ -8,11 +8,17 @@ import {
 	updateTicketTypeByEventIdNTicketId,
 	validateTicket,
 } from "../controllers/ticket.controllers";
+import { cachedResponse } from "../middlewares/cached-response.middleware";
 
 const ticketRouter = Router();
 
-ticketRouter.get("/", isAuthenticated, getTickets as RequestHandler);
-ticketRouter.get("/:id", getTicketTypesByEventId);
+ticketRouter.get(
+	"/",
+	isAuthenticated,
+	cachedResponse("ticket"),
+	getTickets as RequestHandler,
+);
+ticketRouter.get("/:id", cachedResponse("ticketType"), getTicketTypesByEventId);
 ticketRouter.post("/", isAuthenticated, createTicketType as RequestHandler);
 ticketRouter.post("/:id", isAuthenticated, createTicket as RequestHandler);
 ticketRouter.put(

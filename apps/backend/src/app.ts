@@ -12,7 +12,6 @@ import { noCache } from "./middlewares/no-cache.middleware";
 import { requestTimeout } from "./middlewares/timeout.middleware";
 import { shutdownCheck } from "./middlewares/shutdown.middleware";
 import { createClient } from "redis";
-import { cachedResponse } from "./middlewares/cached-response.middleware";
 
 const app = express();
 
@@ -42,8 +41,6 @@ app.all("/api/auth/{*splat}", toNodeHandler(auth));
 app.use(express.json());
 
 app.use("/api/health", noCache, healthRouter);
-
-app.use(cachedResponse);
 
 app.use("/api/event", eventRouter);
 app.use("/api/ticket", ticketRouter);
