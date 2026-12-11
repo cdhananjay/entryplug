@@ -1,24 +1,47 @@
-import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+	check,
+	index,
+	pgTable,
+	primaryKey,
+	text,
+	timestamp,
+	uuid,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
+import { sql } from "drizzle-orm";
 
-export const event = pgTable("event", {
-	id: uuid().primaryKey().defaultRandom(),
-	adminId: text("admin_id")
-		.references(() => user.id)
-		.notNull(),
-	name: text().notNull(),
-	dateTime: timestamp("date_time").notNull(),
-	venue: text().notNull(),
-	salesEndDay: timestamp("sales_end_day").notNull(),
-	slug: text().notNull().unique(),
-});
+export const event = pgTable(
+	"event",
+	{
+		id: uuid().primaryKey().defaultRandom(),
+		adminId: text("admin_id")
+			.references(() => user.id, { onDelete: "cascade" })
+			.notNull(),
+		name: text().notNull(),
+		dateTime: timestamp("date_time", { withTimezone: true }).notNull(),
+		venue: text().notNull(),
+		salesEndDay: timestamp("sales_end_day", { withTimezone: true }).notNull(),
+		slug: text().notNull().unique(),
+	},
+	(table) => [
+		index("admin_id_idx").on(table.adminId),
+		index("slug_idx").on(table.slug),
+		check(
+			"sales_end_before_or_on_event_date_time_check",
+			sql`${table.salesEndDay} <= ${table.dateTime}`,
+		),
+	],
+);
 
-export const eventStaff = pgTable("event_staff", {
-	id: uuid().primaryKey().defaultRandom(),
-	eventId: uuid()
-		.references(() => event.id)
-		.notNull(),
-	staffId: text()
-		.references(() => user.id)
-		.notNull(),
-});
+export const eventStaff = pgTable(
+	"event_staff",
+	{
+		eventId: uuid("event_id")
+			.references(() => event.id, { onDelete: "cascade" })
+			.notNull(),
+		staffId: text("staff_id")
+			.references(() => user.id, { onDelete: "cascade" })
+			.notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.eventId, table.staffId] })],
+);
