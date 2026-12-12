@@ -1,8 +1,13 @@
-import { server } from "../server";
+import type { Server } from "node:http";
+import { redis } from "../auth";
+import { pool } from "../db/client";
 
-export var isShuttingDown = false;
+export let isShuttingDown = false;
 
-export async function gracefulShutdown(signal: "SIGINT" | "SIGTERM") {
+export async function gracefulShutdown(
+	signal: "SIGINT" | "SIGTERM",
+	server: Server,
+) {
 	if (isShuttingDown) return;
 	isShuttingDown = true;
 	console.log(`${signal} received, starting graceful shutdown`);
@@ -20,6 +25,7 @@ export async function gracefulShutdown(signal: "SIGINT" | "SIGTERM") {
 		}
 
 		try {
+			await Promise.allSettled([pool.end(), redis.quit()]);
 			console.log("Shutdown complete");
 			process.exit(0);
 		} catch (e: unknown) {

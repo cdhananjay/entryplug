@@ -7,7 +7,7 @@ const server = app.listen(PORT, () => {
 	console.log(`Backend running at http://localhost:${PORT}`);
 });
 
-process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
-process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM", server));
+process.on("SIGINT", () => gracefulShutdown("SIGINT", server));
 
 export { server };

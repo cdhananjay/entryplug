@@ -26,15 +26,17 @@ export const getAllEvents: ValidatedRequestHandler<
 	typeof getAllEventsSchema
 > = async (_req, res) => {
 	const { page, offset } = res.locals.validated.query;
-	const totalEvents = await db.$count(event);
+	const [totalEvents, requestedEvents] = await Promise.all([
+		db.$count(event),
+		db.query.event.findMany({
+			with: {
+				ticketTypes: true,
+			},
+			offset: (page - 1) * 10 + offset,
+			limit: 10,
+		}),
+	]);
 	const totalPages = Math.ceil(totalEvents / 10);
-	const requestedEvents = await db.query.event.findMany({
-		with: {
-			ticketTypes: true,
-		},
-		offset: (page - 1) * 10 + offset,
-		limit: 10,
-	});
 	return res.status(StatusCodes.OK).json(
 		new PaginatedApiResponse(
 			StatusCodes.OK,
@@ -96,20 +98,22 @@ export const getOwnedEvents: ValidatedAuthRequestHandler<
 	typeof getOwnedEventsSchema
 > = async (req, res) => {
 	const { page, offset } = res.locals.validated.query;
-	const totalEvents = await db.$count(event, eq(event.adminId, req.user.id));
+	const [totalEvents, requestedEvents] = await Promise.all([
+		db.$count(event, eq(event.adminId, req.user.id)),
+		db.query.event.findMany({
+			with: {
+				admin: true,
+				staff: true,
+				ticketTypes: true,
+			},
+			where: {
+				adminId: req.user.id,
+			},
+			offset: (page - 1) * 10 + offset,
+			limit: 10,
+		}),
+	]);
 	const totalPages = Math.ceil(totalEvents / 10);
-	const requestedEvents = await db.query.event.findMany({
-		with: {
-			admin: true,
-			staff: true,
-			ticketTypes: true,
-		},
-		where: {
-			adminId: req.user.id,
-		},
-		offset: (page - 1) * 10 + offset,
-		limit: 10,
-	});
 	return res.status(StatusCodes.OK).json(
 		new PaginatedApiResponse(
 			StatusCodes.OK,
@@ -129,26 +133,25 @@ export const getStaffedEvents: ValidatedAuthRequestHandler<
 	typeof getStaffedEventsSchema
 > = async (req, res) => {
 	const { page, offset } = res.locals.validated.query;
-	const totalEvents = await db.$count(
-		eventStaff,
-		eq(eventStaff.staffId, req.user.id),
-	);
-	const totalPages = Math.ceil(totalEvents / 10);
-	const data = await db.query.user.findFirst({
-		with: {
-			staffedEvents: {
-				with: {
-					admin: true,
-					ticketTypes: true,
+	const [totalEvents, data] = await Promise.all([
+		db.$count(eventStaff, eq(eventStaff.staffId, req.user.id)),
+		db.query.user.findFirst({
+			with: {
+				staffedEvents: {
+					with: {
+						admin: true,
+						ticketTypes: true,
+					},
+					limit: 10,
+					offset: (page - 1) * 10 + offset,
 				},
-				limit: 10,
-				offset: (page - 1) * 10 + offset,
 			},
-		},
-		where: {
-			id: req.user.id,
-		},
-	});
+			where: {
+				id: req.user.id,
+			},
+		}),
+	]);
+	const totalPages = Math.ceil(totalEvents / 10);
 	const requestedEvents = data?.staffedEvents ?? [];
 	return res.status(StatusCodes.OK).json(
 		new PaginatedApiResponse(

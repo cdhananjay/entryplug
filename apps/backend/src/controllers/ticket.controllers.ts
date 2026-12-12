@@ -1,36 +1,38 @@
-import { db } from "../db/client";
-import { ticket, ticketType } from "../db/ticket-schema";
-import { StatusCodes } from "http-status-codes";
 import { and, eq } from "drizzle-orm";
-import { ApiResponse, PaginatedApiResponse } from "../util/api-response";
-import { ApiError } from "../util/api-error";
+import { StatusCodes } from "http-status-codes";
 import { nanoid } from "nanoid";
+import { db } from "../db/client";
 import { eventStaff } from "../db/event-schema";
+import { ticket, ticketType } from "../db/ticket-schema";
 import type { ValidatedAuthRequestHandler } from "../middlewares/validate.middleware";
 import type {
 	createTicketSchema,
 	getOwnedTicketsSchema,
 	validateTicketSchema,
 } from "../schemas/ticket.schemas";
+import { ApiError } from "../util/api-error";
+import { ApiResponse, PaginatedApiResponse } from "../util/api-response";
 
 export const getOwnedTickets: ValidatedAuthRequestHandler<
 	typeof getOwnedTicketsSchema
 > = async (req, res) => {
 	const { page, offset } = res.locals.validated.query;
-	const totalTickets = await db.$count(ticket, eq(ticket.userId, req.user.id));
-	const totalPages = Math.ceil(totalTickets / 10);
-	const requestedTickets = await db.query.ticket.findMany({
-		where: {
-			owner: {
-				id: req.user.id,
+	const [totalTickets, requestedTickets] = await Promise.all([
+		db.$count(ticket, eq(ticket.userId, req.user.id)),
+		db.query.ticket.findMany({
+			where: {
+				owner: {
+					id: req.user.id,
+				},
 			},
-		},
-		with: {
-			type: true,
-		},
-		offset: (page - 1) * 10 + offset,
-		limit: 10,
-	});
+			with: {
+				type: true,
+			},
+			offset: (page - 1) * 10 + offset,
+			limit: 10,
+		}),
+	]);
+	const totalPages = Math.ceil(totalTickets / 10);
 	return res.status(StatusCodes.OK).json(
 		new PaginatedApiResponse(
 			StatusCodes.OK,

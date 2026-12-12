@@ -6,7 +6,7 @@ import {
   type PaginatedResult,
 } from "./types";
 
-export const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL as string;
+export const BASE_URL = "";
 
 /** Formats backend Zod validation arrays into readable user-facing text. */
 function formatErrorMessage(raw: string): string {

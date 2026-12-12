@@ -6,12 +6,14 @@ Express 5 + Bun backend for event management, ticketing, and staff check-in, bac
 
 ### Environment Variables
 
-| Variable       | Description                                             | Default |
-| -------------- | ------------------------------------------------------- | ------- |
-| `PORT`         | HTTP server port                                        | `5000`  |
-| `DATABASE_URL` | PostgreSQL / Neon connection string                     | —       |
-| `REDIS_URL`    | Redis connection string (Better Auth secondary storage) | —       |
-| `FRONTEND_URL` | Allowed CORS origin and Better Auth trusted origin      | —       |
+| Variable             | Description                                                       | Default |
+| -------------------- | ----------------------------------------------------------------- | ------- |
+| `PORT`               | HTTP server port                                                  | `5000`  |
+| `DATABASE_URL`       | PostgreSQL / Neon connection string                               | —       |
+| `REDIS_URL`          | Redis connection string (Better Auth secondary storage)           | —       |
+| `FRONTEND_URL`       | Allowed CORS origin and Better Auth trusted origin                | —       |
+| `BETTER_AUTH_URL`    | Canonical public base URL of the backend (required in production) | —       |
+| `BETTER_AUTH_SECRET` | Secret key for signing session cookies (`>= 32` chars in prod)    | —       |
 
 ### Commands
 
