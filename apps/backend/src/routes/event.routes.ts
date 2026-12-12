@@ -1,30 +1,66 @@
-import { Router, type RequestHandler } from "express";
+import { type RequestHandler, Router } from "express";
 import {
+	addStaffToEvent,
 	createEvent,
 	deleteEventById,
 	getAllEvents,
 	getEventById,
-	getOwnedEvents,
-	updateEventById,
-	getStaffedEvents,
-	addStaffToEvent,
 	getEventBySlug,
+	getOwnedEvents,
+	getStaffedEvents,
+	updateEventById,
 } from "../controllers/event.controllers";
 import { isAuthenticated } from "../middlewares/auth.middleware";
+import { validate } from "../middlewares/validate.middleware";
+import {
+	addStaffToEventSchema,
+	createEventSchema,
+	deleteEventByIdSchema,
+	getAllEventsSchema,
+	getEventByIdSchema,
+	getEventBySlugSchema,
+	getOwnedEventsSchema,
+	getStaffedEventsSchema,
+	updateEventByIdSchema,
+} from "../schemas/event.schemas";
 
 const eventRouter = Router();
 
-eventRouter.get("/", getAllEvents);
-eventRouter.get("/id/:id", getEventById);
-eventRouter.get("/slug/:slug", getEventBySlug);
+eventRouter.get("/", validate(getAllEventsSchema), getAllEvents);
+eventRouter.get("/id/:id", validate(getEventByIdSchema), getEventById);
+eventRouter.get("/slug/:slug", validate(getEventBySlugSchema), getEventBySlug);
 
 eventRouter.use(isAuthenticated);
 
-eventRouter.get("/admin", getOwnedEvents as RequestHandler);
-eventRouter.get("/staff", getStaffedEvents as RequestHandler);
-eventRouter.post("/", createEvent as RequestHandler);
-eventRouter.post("/staff", addStaffToEvent as RequestHandler);
-eventRouter.put("/:id", updateEventById as RequestHandler);
-eventRouter.delete("/:id", deleteEventById as RequestHandler);
+eventRouter.get(
+	"/admin",
+	validate(getOwnedEventsSchema),
+	getOwnedEvents as RequestHandler,
+);
+eventRouter.get(
+	"/staff",
+	validate(getStaffedEventsSchema),
+	getStaffedEvents as RequestHandler,
+);
+eventRouter.post(
+	"/",
+	validate(createEventSchema),
+	createEvent as RequestHandler,
+);
+eventRouter.post(
+	"/staff",
+	validate(addStaffToEventSchema),
+	addStaffToEvent as RequestHandler,
+);
+eventRouter.put(
+	"/:id",
+	validate(updateEventByIdSchema),
+	updateEventById as RequestHandler,
+);
+eventRouter.delete(
+	"/:id",
+	validate(deleteEventByIdSchema),
+	deleteEventById as RequestHandler,
+);
 
 export { eventRouter };
