@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# @entryplug/frontend
 
-## Getting Started
+Next.js 16 + React 19 + TypeScript frontend for event discovery, ticket purchasing, QR pass management, organizer tools, and door staff check-in.
 
-First, run the development server:
+> Built with Next.js App Router, Tailwind CSS v4, shadcn / Base UI primitives, Better Auth, `qrcode.react`, and `@zxing/browser`.
+
+## Setup & Scripts
+
+### Environment Variables
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `NEXT_PUBLIC_BACKEND_URL` | Backend base URL used by `next.config.ts` to proxy `/api/:path*` | — |
+
+### Commands
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+bun install          # Install dependencies
+bun run dev          # Start Next.js dev server (http://localhost:3000)
+bun run build        # Build production bundle
+bun run start        # Start production server
+bun run check        # Run Biome lint & format checks
+bun run lint         # Lint with Biome
+bun run lint:fix     # Auto-fix Biome lint issues
+bun run format       # Format with Biome
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Routes & Features
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Route | Purpose |
+| --- | --- |
+| `/` | Landing page & featured events |
+| `/events`, `/events/[slug]` | Browse events, filter tiers, and purchase tickets via checkout drawer |
+| `/login`, `/signup` | Email/password authentication via Better Auth |
+| `/dashboard`, `/tickets`, `/orders` | Attendee overview, QR pass wallet, and order history |
+| `/organizer`, `/organizer/events` | Organizer dashboard and managed events list |
+| `/organizer/events/new` | Multi-step event & ticket tier creation wizard |
+| `/organizer/events/[id]` | Edit event details, manage ticket tiers, and assign door staff |
+| `/staff`, `/staff/scan` | Assigned events list and camera/manual QR ticket check-in |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Architecture & Conventions
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **API & Auth Proxy** (`next.config.ts`, `src/lib/api/client.ts`, `src/lib/auth-client.ts`): Browser requests target same-origin `/api/*` with `credentials: "include"`, rewritten by Next.js to `NEXT_PUBLIC_BACKEND_URL/api/*`.
+- **Shared Workspace Package**: Imports shared constants from `@entryplug/shared` (`packages/shared`).
+- **Next.js Features** (`next.config.ts`): Configured with `cacheComponents`, `partialPrefetching`, `reactCompiler`, and `@tailwindcss/turbopack`.
+- **Role Switching** (`src/components/providers/role-provider.tsx`, `src/lib/auth.ts`): Persists the active UI workspace role (`attendee`, `organizer`, `staff`) in `localStorage`.

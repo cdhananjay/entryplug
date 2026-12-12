@@ -24,6 +24,7 @@ bun run start        # Start production server
 bun run db-push      # Push Drizzle schema to PostgreSQL
 bun run check        # Run Biome lint & format checks (alias: bun run typecheck)
 bun run lint         # Lint with Biome
+bun run lint:fix     # Auto-fix Biome lint issues
 bun run format       # Format with Biome
 ```
 
@@ -31,7 +32,7 @@ bun run format       # Format with Biome
 
 ## Architecture & Conventions
 
-- **Global Middleware** (`src/app.ts`): `morgan("dev")` logging, CORS (`FRONTEND_URL`, credentials enabled), `shutdownCheck` (`503` during `SIGINT`/`SIGTERM` graceful shutdown), and `requestTimeout` (`408` after `10s`).
+- **Global Middleware** (`src/app.ts`): `trust proxy` (`1`), `morgan("dev")` logging, CORS (`FRONTEND_URL`, credentials enabled), `shutdownCheck` (`503` during `SIGINT`/`SIGTERM` graceful shutdown), and `requestTimeout` (`408` after `10s`).
 - **Validation**: Request `params`, `query`, and `body` are validated with Zod (`src/schemas/`). Invalid requests return `400` with serialized field errors in `message`.
 - **Pagination**: List endpoints accept `?page=1&offset=0` (`page >= 1`, `0 <= offset <= 10`) with a fixed `pageSize` of `10`.
 - **Response Envelopes**:
@@ -113,7 +114,7 @@ All health endpoints disable caching via `noCache`.
 | `GET`    | `/api/events/admin`      | User   | Query: `page`, `offset`                        | Paginated events owned by current user with `admin`, `staff`, `ticketTypes` (`200`)              |
 | `GET`    | `/api/events/staff`      | User   | Query: `page`, `offset`                        | Paginated events staffed by current user with `admin`, `ticketTypes` (`200`)                     |
 | `POST`   | `/api/events`            | User   | Body: `{ name, venue, dateTime, salesEndDay }` | Create event owned by current user with auto-generated `slug` (`201`, `400` if date checks fail) |
-| `POST`   | `/api/events/staff`      | Owner  | Query: `eventId` (uuid), `staffId` (uuid)      | Assign user as event staff (`201` created, `204` already assigned, `401` if not owner/missing)   |
+| `POST`   | `/api/events/staff`      | Owner  | Query: `eventId` (string), `staffId` (string)  | Assign user as event staff (`201` created, `204` already assigned, `401` if not owner/missing)   |
 | `PUT`    | `/api/events/:id`        | Owner  | Params: `id` (uuid); Body: `{ name, venue }`   | Update event `name` and `venue` (`200`, `401`)                                                   |
 | `DELETE` | `/api/events/:id`        | Owner  | Params: `id` (uuid)                            | Delete owned event (`204`)                                                                       |
 
@@ -126,11 +127,11 @@ All health endpoints disable caching via `noCache`.
 
 ### Tickets (`/api/tickets`)
 
-| Method  | Path               | Auth  | Params / Query / Body                         | Description & Responses                                                                                                                                        |
-| ------- | ------------------ | ----- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/api/tickets`     | User  | Query: `page`, `offset`                       | Paginated tickets owned by current user with `type` (`200`)                                                                                                    |
-| `POST`  | `/api/tickets/:id` | User  | Params: `id` (ticket type uuid)               | Issue ticket with 10-char `nanoid` `code`, decrement `totalAvailable`, increment `totalSold` (`201`, `404` if missing/sold out, `502` if `salesEndDay` passed) |
-| `PATCH` | `/api/tickets`     | Staff | Body: `{ eventId (uuid), ticketCode (uuid) }` | Mark ticket as used (`isUsed: true`, `usedAt`) if requester is staff for `eventId` (`200`, `401` unauthorized, `404` not found, `400` already used)            |
+| Method  | Path               | Auth  | Params / Query / Body                                   | Description & Responses                                                                                                                                        |
+| ------- | ------------------ | ----- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/api/tickets`     | User  | Query: `page`, `offset`                                 | Paginated tickets owned by current user with `type` (`200`)                                                                                                    |
+| `POST`  | `/api/tickets/:id` | User  | Params: `id` (ticket type uuid)                         | Issue ticket with 10-char `nanoid` `code`, decrement `totalAvailable`, increment `totalSold` (`201`, `404` if missing/sold out, `502` if `salesEndDay` passed) |
+| `PATCH` | `/api/tickets`     | Staff | Body: `{ eventId (uuid), ticketCode (10-char string) }` | Mark ticket as used (`isUsed: true`, `usedAt`) if requester is staff for `eventId` (`200`, `401` unauthorized, `404` not found, `400` already used)            |
 
 ---
 
