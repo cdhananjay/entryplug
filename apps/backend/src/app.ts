@@ -5,6 +5,7 @@ import express, {
 	type Request,
 	type Response,
 } from "express";
+import { rateLimit } from "express-rate-limit";
 import { StatusCodes } from "http-status-codes";
 import morgan from "morgan";
 import { auth } from "./auth";
@@ -20,7 +21,7 @@ import { ApiError } from "./util/api-error";
 const app = express();
 
 app.set("trust proxy", 1);
-app.use(morgan("dev"));
+app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 
 app.use(
 	cors({
@@ -36,9 +37,22 @@ app.use(requestTimeout);
 
 app.all("/api/auth/{*splat}", toNodeHandler(auth));
 
-app.use(express.json());
-
 app.use("/api/health", noCache, healthRouter);
+
+app.use(
+	rateLimit({
+		windowMs: 60_000,
+		limit: 100,
+		standardHeaders: "draft-8",
+		legacyHeaders: false,
+		message: new ApiError(
+			StatusCodes.TOO_MANY_REQUESTS,
+			"Too many requests. Please try again later.",
+		),
+	}),
+);
+
+app.use(express.json());
 
 app.use("/api/events", eventRouter);
 app.use("/api/tickets", ticketRouter);

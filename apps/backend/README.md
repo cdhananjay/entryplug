@@ -6,14 +6,15 @@ Express 5 + Bun backend for event management, ticketing, and staff check-in, bac
 
 ### Environment Variables
 
-| Variable             | Description                                                       | Default |
-| -------------------- | ----------------------------------------------------------------- | ------- |
-| `PORT`               | HTTP server port                                                  | `5000`  |
-| `DATABASE_URL`       | PostgreSQL / Neon connection string                               | —       |
-| `REDIS_URL`          | Redis connection string (Better Auth secondary storage)           | —       |
-| `FRONTEND_URL`       | Allowed CORS origin and Better Auth trusted origin                | —       |
-| `BETTER_AUTH_URL`    | Canonical public base URL of the backend (required in production) | —       |
-| `BETTER_AUTH_SECRET` | Secret key for signing session cookies (`>= 32` chars in prod)    | —       |
+| Variable             | Description                                                                   | Default |
+| -------------------- | ----------------------------------------------------------------------------- | ------- |
+| `PORT`               | HTTP server port                                                              | `5000`  |
+| `NODE_ENV`           | Runtime environment (`"production"` uses `morgan("combined")`, else `"dev"`)   | —       |
+| `DATABASE_URL`       | PostgreSQL / Neon connection string                                           | —       |
+| `REDIS_URL`          | Redis connection string (Better Auth secondary storage)                       | —       |
+| `FRONTEND_URL`       | Allowed CORS origin and Better Auth trusted origin                            | —       |
+| `BETTER_AUTH_URL`    | Canonical public base URL of the backend (required in production)             | —       |
+| `BETTER_AUTH_SECRET` | Secret key for signing session cookies (`>= 32` chars in prod)                | —       |
 
 ### Commands
 
@@ -32,7 +33,7 @@ bun run format       # Format with Biome
 
 ## Architecture & Conventions
 
-- **Global Middleware** (`src/app.ts`): `trust proxy` (`1`), `morgan("dev")` logging, CORS (`FRONTEND_URL`, credentials enabled), `shutdownCheck` (`503` during `SIGINT`/`SIGTERM` graceful shutdown), and `requestTimeout` (`408` after `10s`).
+- **Global Middleware** (`src/app.ts`): `trust proxy` (`1`), `morgan` logging (`"combined"` when `NODE_ENV === "production"`, otherwise `"dev"`), CORS (`FRONTEND_URL`, credentials enabled), `shutdownCheck` (`503` during `SIGINT`/`SIGTERM` graceful shutdown), `requestTimeout` (`408` after `30s`), and `rateLimit` (`100` req/min on `/api/events`, `/api/tickets`, and `/api/ticket-types`).
 - **Validation**: Request `params`, `query`, and `body` are validated with Zod (`src/schemas/`). Invalid requests return `400` with serialized field errors in `message`.
 - **Pagination**: List endpoints accept `?page=1&offset=0` (`page >= 1`, `0 <= offset <= 10`) with a fixed `pageSize` of `10`.
 - **Response Envelopes**:
