@@ -154,8 +154,8 @@ export const getStaffedEvents: ValidatedAuthRequestHandler<
 		new PaginatedApiResponse(
 			StatusCodes.OK,
 			{
-				offset: Number(offset),
-				page: Number(page),
+				offset: offset,
+				page: page,
 				pageSize: 10,
 				totalItems: totalEvents,
 				totalPages: totalPages,

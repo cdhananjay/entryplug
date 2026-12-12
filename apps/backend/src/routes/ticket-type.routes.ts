@@ -4,12 +4,25 @@ import {
 	createTicketType,
 	updateTicketTypeById,
 } from "../controllers/ticket-type.controllers";
+import { validate } from "../middlewares/validate.middleware";
+import {
+	createTicketTypeSchema,
+	updateTicketTypeByIdSchema,
+} from "../schemas/ticket-type.schemas";
 
 const ticketTypeRouter = Router();
 
 ticketTypeRouter.use(isAuthenticated);
 
-ticketTypeRouter.post("/", createTicketType as RequestHandler);
-ticketTypeRouter.put("/", updateTicketTypeById as RequestHandler);
+ticketTypeRouter.post(
+	"/",
+	validate(createTicketTypeSchema),
+	createTicketType as RequestHandler,
+);
+ticketTypeRouter.put(
+	"/:id",
+	validate(updateTicketTypeByIdSchema),
+	updateTicketTypeById as RequestHandler,
+);
 
 export { ticketTypeRouter };

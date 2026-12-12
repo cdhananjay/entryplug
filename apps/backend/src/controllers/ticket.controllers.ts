@@ -1,16 +1,22 @@
-import type { Response } from "express";
 import { db } from "../db/client";
 import { ticket, ticketType } from "../db/ticket-schema";
 import { StatusCodes } from "http-status-codes";
 import { and, eq } from "drizzle-orm";
-import type { AuthRequest } from "../types/express";
 import { ApiResponse, PaginatedApiResponse } from "../util/api-response";
 import { ApiError } from "../util/api-error";
 import { nanoid } from "nanoid";
 import { eventStaff } from "../db/event-schema";
+import type { ValidatedAuthRequestHandler } from "../middlewares/validate.middleware";
+import type {
+	createTicketSchema,
+	getOwnedTicketsSchema,
+	validateTicketSchema,
+} from "../schemas/ticket.schemas";
 
-export async function getOwnedTickets(req: AuthRequest, res: Response) {
-	const { page, offset } = req.query;
+export const getOwnedTickets: ValidatedAuthRequestHandler<
+	typeof getOwnedTicketsSchema
+> = async (req, res) => {
+	const { page, offset } = res.locals.validated.query;
 	const totalTickets = await db.$count(ticket, eq(ticket.userId, req.user.id));
 	const totalPages = Math.ceil(totalTickets / 10);
 	const requestedTickets = await db.query.ticket.findMany({
@@ -22,7 +28,7 @@ export async function getOwnedTickets(req: AuthRequest, res: Response) {
 		with: {
 			type: true,
 		},
-		offset: (Number(page) - 1) * 10 + Number(offset),
+		offset: (page - 1) * 10 + offset,
 		limit: 10,
 	});
 	return res.status(StatusCodes.OK).json(
@@ -30,20 +36,23 @@ export async function getOwnedTickets(req: AuthRequest, res: Response) {
 			StatusCodes.OK,
 			{
 				totalPages: totalPages,
-				offset: Number(offset),
-				page: Number(page),
+				offset: offset,
+				page: page,
 				pageSize: 10,
 				totalItems: totalTickets,
 			},
 			requestedTickets,
 		),
 	);
-}
+};
 
-export async function createTicket(req: AuthRequest, res: Response) {
+export const createTicket: ValidatedAuthRequestHandler<
+	typeof createTicketSchema
+> = async (req, res) => {
+	const id = res.locals.validated.params.id;
 	const requestedTicketType = await db.query.ticketType.findFirst({
 		where: {
-			id: String(req.params.id),
+			id: id,
 		},
 		with: {
 			event: true,
@@ -86,7 +95,7 @@ export async function createTicket(req: AuthRequest, res: Response) {
 	const [createdTicket] = await db
 		.insert(ticket)
 		.values({
-			ticketTypeId: String(req.params.id),
+			ticketTypeId: id,
 			userId: req.user.id,
 			code: nanoid(10),
 		})
@@ -94,21 +103,20 @@ export async function createTicket(req: AuthRequest, res: Response) {
 	return res
 		.status(StatusCodes.CREATED)
 		.json(new ApiResponse(StatusCodes.CREATED, createdTicket));
-}
+};
 
 // ==================================================================
 // doesn't check if ticket belongs to given eventId
 // ==================================================================
-export async function validateTicket(req: AuthRequest, res: Response) {
-	const { eventId, ticketCode } = req.query;
+export const validateTicket: ValidatedAuthRequestHandler<
+	typeof validateTicketSchema
+> = async (req, res) => {
+	const { eventId, ticketCode } = res.locals.validated.body;
 	const [requestedEvent] = await db
 		.select()
 		.from(eventStaff)
 		.where(
-			and(
-				eq(eventStaff.eventId, String(eventId)),
-				eq(eventStaff.staffId, req.user.id),
-			),
+			and(eq(eventStaff.eventId, eventId), eq(eventStaff.staffId, req.user.id)),
 		);
 	if (!requestedEvent)
 		return res
@@ -122,7 +130,7 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 	const [requestedTicket] = await db
 		.select()
 		.from(ticket)
-		.where(eq(ticket.code, String(ticketCode)));
+		.where(eq(ticket.code, ticketCode));
 	if (!requestedTicket)
 		return res
 			.status(StatusCodes.NOT_FOUND)
@@ -142,6 +150,6 @@ export async function validateTicket(req: AuthRequest, res: Response) {
 			isUsed: true,
 			usedAt: new Date(),
 		})
-		.where(eq(ticket.id, String(requestedTicket.id)));
+		.where(eq(ticket.id, requestedTicket.id));
 	return res.status(StatusCodes.OK).json(new ApiResponse(StatusCodes.OK));
-}
+};
