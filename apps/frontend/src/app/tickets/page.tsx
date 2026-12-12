@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, Search, Ticket as TicketIcon } from "lucide-react";
+import { RefreshCw, Ticket as TicketIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -9,42 +9,20 @@ import { ErrorState } from "@/components/shared/error-state";
 import { TicketGridSkeleton } from "@/components/shared/page-skeleton";
 import { DigitalTicketCard } from "@/components/tickets/digital-ticket-card";
 import { TicketQrDialog } from "@/components/tickets/ticket-qr-dialog";
+import {
+  type TicketFilter,
+  TicketWalletToolbar,
+} from "@/components/tickets/ticket-wallet-toolbar";
 import { Button } from "@/components/ui/button";
 import {
   type Event,
-  eventsApi,
   type Pagination,
   type Ticket,
   ticketsApi,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { resolveEventsForTickets } from "@/lib/tickets-helpers";
 import { cn, parseUtcDate } from "@/lib/utils";
-
-type TicketFilter = "all" | "valid" | "used";
-
-async function resolveEventsForTickets(
-  tickets: Ticket[],
-): Promise<Record<string, Event>> {
-  const uniqueEventIds = Array.from(
-    new Set(
-      tickets
-        .map((t) => t.type?.eventId)
-        .filter((id): id is string => Boolean(id)),
-    ),
-  );
-  if (uniqueEventIds.length === 0) return {};
-
-  const results = await Promise.allSettled(
-    uniqueEventIds.map((eventId) => eventsApi.get(eventId)),
-  );
-  const eventsById: Record<string, Event> = {};
-  for (const result of results) {
-    if (result.status === "fulfilled" && result.value) {
-      eventsById[result.value.id] = result.value;
-    }
-  }
-  return eventsById;
-}
 
 export default function MyTicketsPage() {
   const router = useRouter();
@@ -76,8 +54,7 @@ export default function MyTicketsPage() {
       setPagination(res.pagination);
 
       try {
-        const resolved = await resolveEventsForTickets(sorted);
-        setEventsById(resolved);
+        setEventsById(await resolveEventsForTickets(sorted));
       } catch {
         setEventsById({});
       }
@@ -139,7 +116,6 @@ export default function MyTicketsPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-8 sm:py-10 pb-24 md:pb-12 space-y-6">
-      {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="font-display text-3xl font-bold tracking-tight">
@@ -170,41 +146,14 @@ export default function MyTicketsPage() {
         </div>
       </div>
 
-      {/* Filters */}
       {!loading && !error && tickets.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { key: "all", label: `All (${counts.all})` },
-                { key: "valid", label: `Valid (${counts.valid})` },
-                { key: "used", label: `Checked In (${counts.used})` },
-              ] as const
-            ).map((tab) => (
-              <Button
-                key={tab.key}
-                type="button"
-                size="sm"
-                variant={filter === tab.key ? "default" : "outline"}
-                onClick={() => setFilter(tab.key)}
-              >
-                {tab.label}
-              </Button>
-            ))}
-          </div>
-
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search passes or code..."
-              aria-label="Search passes or ticket code"
-              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </div>
-        </div>
+        <TicketWalletToolbar
+          counts={counts}
+          filter={filter}
+          query={query}
+          onFilterChange={setFilter}
+          onQueryChange={setQuery}
+        />
       )}
 
       {loading ? (
@@ -245,20 +194,19 @@ export default function MyTicketsPage() {
         />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
-          {filteredTickets.map((ticket) => {
-            const event = ticket.type?.eventId
-              ? eventsById[ticket.type.eventId]
-              : undefined;
-            return (
-              <DigitalTicketCard
-                key={ticket.id}
-                ticket={ticket}
-                event={event}
-                holderName={session?.user?.name ?? session?.user?.email}
-                onOpenQr={setQrTicket}
-              />
-            );
-          })}
+          {filteredTickets.map((ticket) => (
+            <DigitalTicketCard
+              key={ticket.id}
+              ticket={ticket}
+              event={
+                ticket.type?.eventId
+                  ? eventsById[ticket.type.eventId]
+                  : undefined
+              }
+              holderName={session?.user?.name ?? session?.user?.email}
+              onOpenQr={setQrTicket}
+            />
+          ))}
         </div>
       )}
 

@@ -15,12 +15,8 @@ import { ErrorState } from "@/components/shared/error-state";
 import { EventGridSkeleton } from "@/components/shared/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { type Event, eventsApi, type Pagination } from "@/lib/api";
-import {
-  type EventCategory,
-  getEventPriceSummary,
-  inferEventCategory,
-} from "@/lib/event-visuals";
-import { parseUtcDate } from "@/lib/utils";
+import { filterAndSortEvents } from "@/lib/event-filtering";
+import type { EventCategory } from "@/lib/event-visuals";
 
 function EventsDiscoveryContent() {
   const searchParams = useSearchParams();
@@ -40,8 +36,7 @@ function EventsDiscoveryContent() {
   const [sortBy, setSortBy] = useState<SortOption>("soonest");
 
   useEffect(() => {
-    const q = searchParams.get("q") ?? "";
-    setSearch(q);
+    setSearch(searchParams.get("q") ?? "");
   }, [searchParams]);
 
   const loadEvents = useCallback(async () => {
@@ -62,72 +57,18 @@ function EventsDiscoveryContent() {
     loadEvents();
   }, [loadEvents]);
 
-  const filteredEvents = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const loc = location.trim().toLowerCase();
-    const now = new Date();
-
-    const list = events.filter((ev) => {
-      if (q) {
-        const matchesQuery =
-          ev.name.toLowerCase().includes(q) ||
-          ev.venue.toLowerCase().includes(q);
-        if (!matchesQuery) return false;
-      }
-
-      if (loc && !ev.venue.toLowerCase().includes(loc)) {
-        return false;
-      }
-
-      if (category !== "all" && inferEventCategory(ev) !== category) {
-        return false;
-      }
-
-      if (dateFilter !== "all") {
-        const dt = parseUtcDate(ev.dateTime);
-        if (!dt) return false;
-        const diffDays = (dt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
-        if (dateFilter === "today") {
-          const sameDay =
-            dt.getFullYear() === now.getFullYear() &&
-            dt.getMonth() === now.getMonth() &&
-            dt.getDate() === now.getDate();
-          if (!sameDay) return false;
-        } else if (dateFilter === "week") {
-          if (diffDays < -0.5 || diffDays > 7) return false;
-        } else if (dateFilter === "month") {
-          if (diffDays < -0.5 || diffDays > 30) return false;
-        }
-      }
-
-      if (priceFilter !== "all") {
-        const { minPrice } = getEventPriceSummary(ev);
-        if (minPrice === null) return false;
-        if (priceFilter === "free" && minPrice !== 0) return false;
-        if (priceFilter === "under25" && (minPrice <= 0 || minPrice >= 25))
-          return false;
-        if (priceFilter === "25to100" && (minPrice < 25 || minPrice > 100))
-          return false;
-        if (priceFilter === "over100" && minPrice <= 100) return false;
-      }
-
-      return true;
-    });
-
-    return [...list].sort((a, b) => {
-      if (sortBy === "name") {
-        return a.name.localeCompare(b.name);
-      }
-      if (sortBy === "price_asc" || sortBy === "price_desc") {
-        const pa = getEventPriceSummary(a).minPrice ?? Number.MAX_SAFE_INTEGER;
-        const pb = getEventPriceSummary(b).minPrice ?? Number.MAX_SAFE_INTEGER;
-        return sortBy === "price_asc" ? pa - pb : pb - pa;
-      }
-      const ta = parseUtcDate(a.dateTime)?.getTime() ?? 0;
-      const tb = parseUtcDate(b.dateTime)?.getTime() ?? 0;
-      return ta - tb;
-    });
-  }, [events, search, location, category, dateFilter, priceFilter, sortBy]);
+  const filteredEvents = useMemo(
+    () =>
+      filterAndSortEvents(events, {
+        search,
+        location,
+        category,
+        dateFilter,
+        priceFilter,
+        sortBy,
+      }),
+    [events, search, location, category, dateFilter, priceFilter, sortBy],
+  );
 
   const hasActiveFilters = Boolean(
     search.trim() ||

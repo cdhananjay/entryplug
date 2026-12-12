@@ -1,20 +1,12 @@
 "use client";
 
-import {
-  CalendarCheck,
-  ChevronRight,
-  Compass,
-  LayoutDashboard,
-  Menu,
-  PlusCircle,
-  X,
-} from "lucide-react";
+import { ChevronRight, Compass, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useState } from "react";
 import { useRole } from "@/components/providers/role-provider";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { OrganizerNavLinks } from "./organizer-nav-links";
 
 export type BreadcrumbItem = {
   label: string;
@@ -29,27 +21,6 @@ type OrganizerShellProps = {
   children: ReactNode;
 };
 
-const SIDEBAR_LINKS = [
-  {
-    href: "/organizer",
-    label: "Overview",
-    icon: LayoutDashboard,
-    exact: true,
-  },
-  {
-    href: "/organizer/events",
-    label: "My Events",
-    icon: CalendarCheck,
-    exact: false,
-  },
-  {
-    href: "/organizer/events/new",
-    label: "Create Event",
-    icon: PlusCircle,
-    exact: true,
-  },
-];
-
 function OrganizerShellContent({
   title,
   description,
@@ -61,40 +32,8 @@ function OrganizerShellContent({
   const { setRole } = useRole();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const renderNavLinks = (onNavigate?: () => void) => (
-    <div className="space-y-1">
-      {SIDEBAR_LINKS.map((item) => {
-        const Icon = item.icon;
-        const active = item.exact
-          ? pathname === item.href
-          : pathname === item.href ||
-            (item.href === "/organizer/events" &&
-              pathname.startsWith("/organizer/events") &&
-              pathname !== "/organizer/events/new");
-
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className={cn(
-              "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
-              active
-                ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-2xs"
-                : "text-sidebar-foreground/75 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
-            )}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            <span>{item.label}</span>
-          </Link>
-        );
-      })}
-    </div>
-  );
-
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col lg:flex-row">
-      {/* Desktop Sidebar */}
       <aside
         aria-label="Organizer sidebar"
         className="hidden lg:flex w-64 shrink-0 flex-col justify-between border-r border-sidebar-border bg-sidebar/50 px-4 py-6"
@@ -105,10 +44,10 @@ function OrganizerShellContent({
               Organizer Workspace
             </p>
             <p className="mt-0.5 text-sm font-medium text-foreground">
-              Events, Tiers & Staff
+              Events, Tiers &amp; Staff
             </p>
           </div>
-          {renderNavLinks()}
+          <OrganizerNavLinks pathname={pathname} />
         </div>
 
         <div className="rounded-xl border border-border bg-card p-3.5 text-xs space-y-2">
@@ -127,7 +66,6 @@ function OrganizerShellContent({
         </div>
       </aside>
 
-      {/* Mobile Collapsible Drawer */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <button
@@ -152,15 +90,16 @@ function OrganizerShellContent({
                   <X className="h-4 w-4" />
                 </Button>
               </div>
-              {renderNavLinks(() => setMobileNavOpen(false))}
+              <OrganizerNavLinks
+                pathname={pathname}
+                onNavigate={() => setMobileNavOpen(false)}
+              />
             </div>
           </aside>
         </div>
       )}
 
-      {/* Main Content */}
       <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {/* Top bar: mobile menu trigger + breadcrumbs */}
         <div className="mb-4 flex items-center gap-2">
           <Button
             type="button"
@@ -203,7 +142,6 @@ function OrganizerShellContent({
           )}
         </div>
 
-        {/* Page Header */}
         <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/70 pb-5">
           <div className="space-y-1 min-w-0">
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground">

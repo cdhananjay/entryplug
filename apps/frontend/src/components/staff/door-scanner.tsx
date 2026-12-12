@@ -1,34 +1,17 @@
 "use client";
 
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Keyboard,
-  Loader2,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-  XCircle,
-} from "lucide-react";
+import { Keyboard, Loader2, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useState } from "react";
 import { QrScanner } from "@/components/staff/qr-scanner";
-import { Badge } from "@/components/ui/badge";
+import { ScanHistoryList } from "@/components/staff/scan-history-list";
+import {
+  type ScanLogItem,
+  ScanResultBanner,
+} from "@/components/staff/scan-result-banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type Event, ticketsApi } from "@/lib/api";
 import { type ScanFeedbackKind, triggerScanFeedback } from "@/lib/feedback";
-import { cn } from "@/lib/utils";
-
-type ScanLogItem = {
-  id: string;
-  code: string;
-  eventId: string;
-  eventName: string;
-  status: ScanFeedbackKind;
-  message: string;
-  scannedAt: string;
-};
 
 type DoorScannerProps = {
   events: Event[];
@@ -36,11 +19,9 @@ type DoorScannerProps = {
 };
 
 function classifyError(message: string): ScanFeedbackKind {
-  const lower = message.toLowerCase();
-  if (lower.includes("already used")) {
-    return "already_used";
-  }
-  return "invalid";
+  return message.toLowerCase().includes("already used")
+    ? "already_used"
+    : "invalid";
 }
 
 export function DoorScanner({ events, initialEventId }: DoorScannerProps) {
@@ -117,7 +98,6 @@ export function DoorScanner({ events, initialEventId }: DoorScannerProps) {
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5 pb-24 md:pb-10">
-      {/* Top Event Selector & Audio Toggle */}
       <div className="flex items-center gap-2.5">
         <div className="flex-1 min-w-0">
           <label htmlFor="scanner-event-select" className="sr-only">
@@ -157,74 +137,18 @@ export function DoorScanner({ events, initialEventId }: DoorScannerProps) {
         </Button>
       </div>
 
-      {/* High-Visibility Scan Result Banner */}
       {lastResult && (
-        <output
-          aria-live="assertive"
-          className={cn(
-            "block rounded-3xl p-5 shadow-lg animate-in zoom-in-95 fade-in duration-150",
-            lastResult.status === "valid" && "bg-emerald-600 text-white",
-            lastResult.status === "already_used" &&
-              "bg-amber-500 text-amber-950",
-            lastResult.status === "invalid" && "bg-red-600 text-white",
-          )}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3.5">
-              <div className="mt-0.5 shrink-0">
-                {lastResult.status === "valid" && (
-                  <CheckCircle2 className="h-9 w-9" />
-                )}
-                {lastResult.status === "already_used" && (
-                  <AlertTriangle className="h-9 w-9" />
-                )}
-                {lastResult.status === "invalid" && (
-                  <XCircle className="h-9 w-9" />
-                )}
-              </div>
-              <div className="space-y-1">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider opacity-85">
-                  {lastResult.status === "valid"
-                    ? "Check-in approved"
-                    : lastResult.status === "already_used"
-                      ? "Already checked in"
-                      : "Pass not recognized"}
-                </p>
-                <p className="font-display text-2xl font-extrabold tracking-tight">
-                  {lastResult.status === "valid"
-                    ? "VALID — ADMIT"
-                    : lastResult.status === "already_used"
-                      ? "ALREADY USED"
-                      : "INVALID PASS"}
-                </p>
-                <p className="text-sm font-medium opacity-95">
-                  {lastResult.message}
-                </p>
-                <p className="font-mono text-xs opacity-85">
-                  Code: {lastResult.code} · {lastResult.scannedAt}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setLastResult(null)}
-              aria-label="Clear scan result"
-              className="rounded-xl bg-black/15 p-2 hover:bg-black/25 transition-colors"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
-          </div>
-        </output>
+        <ScanResultBanner
+          result={lastResult}
+          onClear={() => setLastResult(null)}
+        />
       )}
 
-      {/* Camera Viewfinder */}
       <QrScanner disabled={submitting} onDetected={validateCode} />
 
-      {/* Manual Ticket ID Fallback (One-handed thumb zone) */}
       <form
         onSubmit={handleManualSubmit}
-        className="rounded-2xl border border-border bg-card p-4 space-y-3"
+        className="rounded-xl border border-border bg-card p-4 space-y-3"
       >
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <Keyboard className="h-3.5 w-3.5" />
@@ -254,69 +178,7 @@ export function DoorScanner({ events, initialEventId }: DoorScannerProps) {
         </div>
       </form>
 
-      {/* Recent Scans Feed */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5" />
-            Recent Scans ({recentScans.length})
-          </h2>
-          {recentScans.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setRecentScans([])}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
-              Clear history
-            </button>
-          )}
-        </div>
-
-        {recentScans.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-            Scanned passes for this session will appear here.
-          </div>
-        ) : (
-          <ul className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden">
-            {recentScans.map((scan) => (
-              <li
-                key={scan.id}
-                className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <code className="font-mono font-semibold text-foreground truncate">
-                      {scan.code}
-                    </code>
-                    <span className="text-xs text-muted-foreground">
-                      {scan.scannedAt}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {scan.message}
-                  </p>
-                </div>
-
-                <Badge
-                  variant={
-                    scan.status === "valid"
-                      ? "success"
-                      : scan.status === "already_used"
-                        ? "warning"
-                        : "destructive"
-                  }
-                >
-                  {scan.status === "valid"
-                    ? "Valid"
-                    : scan.status === "already_used"
-                      ? "Used"
-                      : "Invalid"}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <ScanHistoryList scans={recentScans} onClear={() => setRecentScans([])} />
     </div>
   );
 }

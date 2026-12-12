@@ -1,20 +1,12 @@
 "use client";
 
-import {
-  Calendar,
-  DollarSign,
-  Edit3,
-  ExternalLink,
-  MapPin,
-  Ticket,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { Edit3, ExternalLink, Ticket, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { OrganizerShell } from "@/components/layout/organizer-shell";
 import { EditEventDialog } from "@/components/organizer/edit-event-dialog";
+import { EventStatsStrip } from "@/components/organizer/event-stats-strip";
 import { StaffManager } from "@/components/organizer/staff-manager";
 import { TicketTypeManager } from "@/components/organizer/ticket-type-manager";
 import { useRole } from "@/components/providers/role-provider";
@@ -26,7 +18,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Event, eventsApi } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { cn, formatCurrencyExact, formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 
 type ManageTab = "tickets" | "staff";
 
@@ -44,7 +36,6 @@ function ManageSingleEventContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ManageTab>("tickets");
-
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -54,15 +45,9 @@ function ManageSingleEventContent() {
     setLoading(true);
     setError(null);
     try {
-      // Load from adminList to ensure we also get `staff` populated, or fallback to eventsApi.get
       const adminRes = await eventsApi.adminList({ page: 1, offset: 0 });
       const found = (adminRes.data ?? []).find((ev) => ev.id === eventId);
-      if (found) {
-        setEvent(found);
-      } else {
-        const direct = await eventsApi.get(eventId);
-        setEvent(direct);
-      }
+      setEvent(found ?? (await eventsApi.get(eventId)));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load event");
     } finally {
@@ -133,10 +118,10 @@ function ManageSingleEventContent() {
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-4">
             {["stat-1", "stat-2", "stat-3", "stat-4"].map((id) => (
-              <Skeleton key={id} className="h-24 rounded-2xl" />
+              <Skeleton key={id} className="h-24 rounded-xl" />
             ))}
           </div>
-          <Skeleton className="h-72 rounded-2xl" />
+          <Skeleton className="h-72 rounded-xl" />
         </div>
       </OrganizerShell>
     );
@@ -210,57 +195,15 @@ function ManageSingleEventContent() {
       }
     >
       <div className="space-y-6 pb-20 md:pb-8">
-        {/* Event Meta Strip */}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-2xl border border-border bg-card p-4 space-y-1">
-            <p className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Tickets Sold</span>
-              <Ticket className="h-4 w-4 text-primary" />
-            </p>
-            <p className="font-display text-2xl font-extrabold tabular-nums">
-              {stats.sold}{" "}
-              <span className="text-sm font-normal text-muted-foreground">
-                / {stats.sold + stats.remaining}
-              </span>
-            </p>
-          </div>
+        <EventStatsStrip
+          sold={stats.sold}
+          remaining={stats.remaining}
+          revenue={stats.revenue}
+          staffCount={stats.staffCount}
+          salesEndDay={event.salesEndDay}
+          venue={event.venue}
+        />
 
-          <div className="rounded-2xl border border-border bg-card p-4 space-y-1">
-            <p className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Revenue</span>
-              <DollarSign className="h-4 w-4 text-success" />
-            </p>
-            <p className="font-display text-2xl font-extrabold tabular-nums">
-              {formatCurrencyExact(stats.revenue)}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-border bg-card p-4 space-y-1">
-            <p className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Door Staff</span>
-              <Users className="h-4 w-4 text-brand-coral" />
-            </p>
-            <p className="font-display text-2xl font-extrabold tabular-nums">
-              {stats.staffCount}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-border bg-card p-4 space-y-1">
-            <p className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Sales Close</span>
-              <Calendar className="h-4 w-4 text-muted-foreground" />
-            </p>
-            <p className="text-sm font-semibold text-foreground">
-              {formatDateTime(event.salesEndDay)}
-            </p>
-            <p className="flex items-center gap-1 text-xs text-muted-foreground truncate">
-              <MapPin className="h-3 w-3 shrink-0" />
-              {event.venue}
-            </p>
-          </div>
-        </div>
-
-        {/* Workspace Tabs */}
         <div
           role="tablist"
           aria-label="Event management sections"
@@ -340,7 +283,7 @@ export default function ManageSingleEventPage() {
     <Suspense
       fallback={
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-8">
-          <Skeleton className="h-72 rounded-2xl" />
+          <Skeleton className="h-72 rounded-xl" />
         </div>
       }
     >
