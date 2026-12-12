@@ -20,7 +20,11 @@ import {
   ticketsApi,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { formatDateTime, formatPrice } from "@/lib/utils";
+import {
+  formatDateTime,
+  formatPrice,
+  getTicketAvailability,
+} from "@/lib/utils";
 
 export default function EventsPage() {
   const router = useRouter();
@@ -32,12 +36,6 @@ export default function EventsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
-  const [ticketTypesByEvent, setTicketTypesByEvent] = useState<
-    Record<string, TicketType[]>
-  >({});
-  const [loadingTicketsFor, setLoadingTicketsFor] = useState<string | null>(
-    null,
-  );
   const [buyingTicketId, setBuyingTicketId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
     type: "success" | "error";
@@ -68,32 +66,9 @@ export default function EventsPage() {
     };
   }, [page]);
 
-  async function toggleTicketTypes(eventId: string) {
+  function toggleTicketTypes(eventId: string) {
     setStatusMessage(null);
-    if (expandedEventId === eventId) {
-      setExpandedEventId(null);
-      return;
-    }
-
-    setExpandedEventId(eventId);
-    if (ticketTypesByEvent[eventId]) return;
-
-    setLoadingTicketsFor(eventId);
-    try {
-      const types = await ticketsApi.getTypesByEvent(eventId);
-      setTicketTypesByEvent((prev) => ({
-        ...prev,
-        [eventId]: types ?? [],
-      }));
-    } catch (err) {
-      setStatusMessage({
-        type: "error",
-        text:
-          err instanceof Error ? err.message : "Failed to load ticket types",
-      });
-    } finally {
-      setLoadingTicketsFor(null);
-    }
+    setExpandedEventId((prev) => (prev === eventId ? null : eventId));
   }
 
   async function handleBuyTicket(eventId: string, ticketType: TicketType) {
@@ -114,11 +89,12 @@ export default function EventsPage() {
             ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
             : `Ticket purchased for ${ticketType.name}`,
       });
-      const updated = await ticketsApi.getTypesByEvent(eventId);
-      setTicketTypesByEvent((prev) => ({
-        ...prev,
-        [eventId]: updated ?? [],
-      }));
+      const updatedEvent = await eventsApi.get(eventId);
+      if (updatedEvent) {
+        setEvents((prev) =>
+          prev.map((ev) => (ev.id === eventId ? updatedEvent : ev)),
+        );
+      }
     } catch (err) {
       setStatusMessage({
         type: "error",
@@ -160,7 +136,7 @@ export default function EventsPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {events.map((event) => {
           const isExpanded = expandedEventId === event.id;
-          const ticketTypes = ticketTypesByEvent[event.id] ?? [];
+          const ticketTypes = event.ticketTypes ?? [];
 
           return (
             <Card key={event.id} className="flex flex-col">
@@ -184,20 +160,13 @@ export default function EventsPage() {
 
                 {isExpanded && (
                   <div className="border-t border-border pt-3 space-y-2">
-                    {loadingTicketsFor === event.id ? (
-                      <p className="text-sm text-muted-foreground">
-                        Loading tickets...
-                      </p>
-                    ) : ticketTypes.length === 0 ? (
+                    {ticketTypes.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
                         No ticket types available.
                       </p>
                     ) : (
                       ticketTypes.map((tt) => {
-                        const remaining = Math.max(
-                          0,
-                          tt.totalAvailable - tt.totalSold,
-                        );
+                        const { remaining, total } = getTicketAvailability(tt);
                         return (
                           <div
                             key={tt.id}
@@ -206,7 +175,8 @@ export default function EventsPage() {
                             <div>
                               <span className="font-medium">{tt.name}</span>{" "}
                               <span className="text-muted-foreground">
-                                · {formatPrice(tt.price)} · {remaining} left
+                                · {formatPrice(tt.price)} · {remaining} /{" "}
+                                {total} left
                               </span>
                             </div>
                             <Button

@@ -38,6 +38,25 @@ export class ApiClientError extends Error {
   }
 }
 
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  image: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TicketType = {
+  id: string;
+  name: string;
+  price: string;
+  totalAvailable: number;
+  totalSold: number;
+  eventId: string;
+};
+
 export type Event = {
   id: string;
   adminId: string;
@@ -46,6 +65,9 @@ export type Event = {
   venue: string;
   salesEndDay: string;
   slug: string;
+  ticketTypes?: TicketType[];
+  admin?: User;
+  staff?: User[];
 };
 
 export type CreateEventInput = {
@@ -62,15 +84,6 @@ export type UpdateEventInput = {
   salesEndDay: string;
 };
 
-export type TicketType = {
-  id: string;
-  name: string;
-  price: string;
-  totalAvailable: number;
-  totalSold: number;
-  eventId: string;
-};
-
 export type Ticket = {
   id: string;
   isUsed: boolean;
@@ -79,6 +92,7 @@ export type Ticket = {
   ticketTypeId: string;
   userId: string;
   code: string;
+  type?: TicketType | null;
 };
 
 export type CreateTicketTypeInput = {
@@ -194,39 +208,39 @@ async function requestPaginated<T>(
 
 export const eventsApi = {
   list: async (query?: ListQuery): Promise<PaginatedResult<Event[]>> => {
-    const res = await requestPaginated<Event[]>("/event", query);
+    const res = await requestPaginated<Event[]>("/events", query);
     return {
       data: res.data ?? [],
       pagination: res.pagination,
     };
   },
-  get: (id: string) => request<Event>(`/event/id/${id}`),
+  get: (id: string) => request<Event>(`/events/id/${id}`),
   getBySlug: (slug: string) =>
-    request<Event>(`/event/slug/${encodeURIComponent(slug)}`),
+    request<Event>(`/events/slug/${encodeURIComponent(slug)}`),
   create: (body: CreateEventInput) =>
-    request<Event>("/event", {
+    request<Event>("/events", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   update: (id: string, body: UpdateEventInput) =>
-    request<Event>(`/event/${id}`, {
+    request<Event>(`/events/${id}`, {
       method: "PUT",
       body: JSON.stringify(body),
     }),
   remove: (id: string) =>
-    request<void>(`/event/${id}`, {
+    request<void>(`/events/${id}`, {
       method: "DELETE",
       body: JSON.stringify({ id }),
     }),
   adminList: async (query?: ListQuery): Promise<PaginatedResult<Event[]>> => {
-    const res = await requestPaginated<Event[]>("/event/admin", query);
+    const res = await requestPaginated<Event[]>("/events/admin", query);
     return {
       data: res.data ?? [],
       pagination: res.pagination,
     };
   },
   staffList: async (query?: ListQuery): Promise<PaginatedResult<Event[]>> => {
-    const res = await requestPaginated<Event[]>("/event/staff", query);
+    const res = await requestPaginated<Event[]>("/events/staff", query);
     return {
       data: (res.data ?? []).filter((item): item is Event => Boolean(item)),
       pagination: res.pagination,
@@ -237,40 +251,22 @@ export const eventsApi = {
       eventId,
       staffId,
     });
-    return request<null>(`/event/staff?${params.toString()}`, {
+    return request<null>(`/events/staff?${params.toString()}`, {
       method: "POST",
     });
   },
 };
 
 export const ticketsApi = {
-  listMine: async (): Promise<Ticket[]> => {
-    const data = await request<Ticket[]>("/ticket/");
-    return data ?? [];
-  },
-  getTypesByEvent: (eventId: string) =>
-    request<TicketType[]>(`/ticket/${eventId}`),
-  createType: (body: CreateTicketTypeInput) =>
-    request<TicketType>("/ticket/", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  updateType: (
-    eventId: string,
-    ticketId: string,
-    body: UpdateTicketTypeInput,
-  ) => {
-    const params = new URLSearchParams({
-      eventId,
-      ticketId,
-    });
-    return request<TicketType>(`/ticket/?${params.toString()}`, {
-      method: "PUT",
-      body: JSON.stringify(body),
-    });
+  listMine: async (query?: ListQuery): Promise<PaginatedResult<Ticket[]>> => {
+    const res = await requestPaginated<Ticket[]>("/tickets", query);
+    return {
+      data: res.data ?? [],
+      pagination: res.pagination,
+    };
   },
   buy: (ticketTypeId: string) =>
-    request<Ticket>(`/ticket/${ticketTypeId}`, {
+    request<Ticket>(`/tickets/${ticketTypeId}`, {
       method: "POST",
     }),
   validate: (eventId: string, ticketCode: string) => {
@@ -278,8 +274,26 @@ export const ticketsApi = {
       eventId,
       ticketCode,
     });
-    return request<null>(`/ticket/?${params.toString()}`, {
+    return request<null>(`/tickets?${params.toString()}`, {
       method: "PATCH",
+    });
+  },
+};
+
+export const ticketTypesApi = {
+  create: (body: CreateTicketTypeInput) =>
+    request<TicketType>("/ticket-types", {
+      method: "POST",
+      body: JSON.stringify({
+        ...body,
+        id: body.eventId,
+      }),
+    }),
+  update: (id: string, body: UpdateTicketTypeInput) => {
+    const params = new URLSearchParams({ id });
+    return request<TicketType>(`/ticket-types?${params.toString()}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
     });
   },
 };

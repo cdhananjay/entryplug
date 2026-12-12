@@ -21,7 +21,11 @@ import {
   ticketsApi,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { formatDateTime, formatPrice } from "@/lib/utils";
+import {
+  formatDateTime,
+  formatPrice,
+  getTicketAvailability,
+} from "@/lib/utils";
 
 function EventPageContent() {
   const params = useParams();
@@ -43,8 +47,11 @@ function EventPageContent() {
   const reloadTicketTypes = useCallback(async (eventId: string) => {
     setTicketsError(null);
     try {
-      const data = await ticketsApi.getTypesByEvent(eventId);
-      setTicketTypes(data ?? []);
+      const updated = await eventsApi.get(eventId);
+      if (updated) {
+        setEvent(updated);
+        setTicketTypes(updated.ticketTypes ?? []);
+      }
     } catch (err) {
       setTicketsError(
         err instanceof Error ? err.message : "Failed to load ticket types",
@@ -108,21 +115,7 @@ function EventPageContent() {
         }
 
         setEvent(item);
-
-        try {
-          const types = await ticketsApi.getTypesByEvent(item.id);
-          if (!cancelled) {
-            setTicketTypes(types ?? []);
-          }
-        } catch (ticketsErr) {
-          if (!cancelled) {
-            setTicketsError(
-              ticketsErr instanceof Error
-                ? ticketsErr.message
-                : "Failed to load ticket types",
-            );
-          }
-        }
+        setTicketTypes(item.ticketTypes ?? []);
 
         if (!cancelled) {
           setLoading(false);
@@ -205,10 +198,7 @@ function EventPageContent() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             {ticketTypes.map((ticketType) => {
-              const remaining = Math.max(
-                0,
-                ticketType.totalAvailable - ticketType.totalSold,
-              );
+              const { remaining, total } = getTicketAvailability(ticketType);
               return (
                 <Card key={ticketType.id}>
                   <CardHeader>
@@ -220,7 +210,6 @@ function EventPageContent() {
                   {isEventAdmin && editingTicketId === ticketType.id ? (
                     <CardContent>
                       <EditTicketTypeForm
-                        eventId={event.id}
                         ticketType={ticketType}
                         onSaved={async () => {
                           setEditingTicketId(null);
@@ -233,8 +222,7 @@ function EventPageContent() {
                     <>
                       <CardContent className="space-y-1 text-sm">
                         <p>
-                          <strong>Remaining:</strong> {remaining} /{" "}
-                          {ticketType.totalAvailable}
+                          <strong>Remaining:</strong> {remaining} / {total}
                         </p>
                         <p className="text-muted-foreground">
                           <strong>Sold:</strong> {ticketType.totalSold}

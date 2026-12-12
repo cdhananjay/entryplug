@@ -11,7 +11,7 @@ const ticketRouter = Router();
 ticketRouter.use(isAuthenticated);
 
 ticketRouter.get("/", getOwnedTickets as RequestHandler);
-ticketRouter.post("/id", createTicket as RequestHandler);
+ticketRouter.post("/:id", createTicket as RequestHandler);
 ticketRouter.patch("/", validateTicket as RequestHandler);
 
 export { ticketRouter };

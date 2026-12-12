@@ -15,7 +15,7 @@ import { isAuthenticated } from "../middlewares/auth.middleware";
 const eventRouter = Router();
 
 eventRouter.get("/", getAllEvents);
-eventRouter.get("/:id", getEventById);
+eventRouter.get("/id/:id", getEventById);
 eventRouter.get("/slug/:slug", getEventBySlug);
 
 eventRouter.use(isAuthenticated);

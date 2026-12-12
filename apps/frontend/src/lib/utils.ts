@@ -5,6 +5,16 @@ export function formatPrice(value: string) {
   return Number.isFinite(numericPrice) ? `$${numericPrice.toFixed(2)}` : value;
 }
 
+/** Returns remaining (`totalAvailable`) and total (`totalAvailable + totalSold`) ticket counts. */
+export function getTicketAvailability(ticketType: {
+  totalAvailable: number;
+  totalSold: number;
+}) {
+  const remaining = Math.max(0, ticketType.totalAvailable);
+  const total = Math.max(0, ticketType.totalAvailable + ticketType.totalSold);
+  return { remaining, total };
+}
+
 /** Returns the current user's IANA timezone name, if available. */
 export function getUserTimeZone(): string | undefined {
   try {

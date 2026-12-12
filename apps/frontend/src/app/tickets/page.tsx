@@ -27,76 +27,43 @@ import {
 import {
   type Event,
   eventsApi,
+  type Pagination,
   type Ticket,
-  type TicketType,
   ticketsApi,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { cn, formatDateTime, formatPrice, parseUtcDate } from "@/lib/utils";
 
-type TicketMeta = {
-  event: Event;
-  ticketType: TicketType;
-};
-
 type TicketFilter = "all" | "valid" | "used";
 
-const MAX_EVENT_PAGES = 25;
-
 /**
- * Resolves event and ticket type metadata for a list of tickets using existing
- * public event and ticket-type endpoints.
+ * Resolves event metadata for a list of tickets using each ticket's embedded
+ * ticket type relation (`ticket.type.eventId`) and `GET /api/events/id/:id`.
  */
-async function resolveTicketMeta(
+async function resolveEventsForTickets(
   tickets: Ticket[],
-): Promise<Record<string, TicketMeta>> {
-  const neededTypeIds = new Set(tickets.map((t) => t.ticketTypeId));
-  if (neededTypeIds.size === 0) {
+): Promise<Record<string, Event>> {
+  const uniqueEventIds = Array.from(
+    new Set(
+      tickets
+        .map((t) => t.type?.eventId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+  if (uniqueEventIds.length === 0) {
     return {};
   }
 
-  const metaByTypeId: Record<string, TicketMeta> = {};
-  const seenEventIds = new Set<string>();
-  let page = 1;
-
-  while (neededTypeIds.size > 0 && page <= MAX_EVENT_PAGES) {
-    const res = await eventsApi.list({ page, offset: 0 });
-    const newEvents = (res.data ?? []).filter((ev) => {
-      if (seenEventIds.has(ev.id)) return false;
-      seenEventIds.add(ev.id);
-      return true;
-    });
-
-    if (newEvents.length === 0) {
-      break;
+  const results = await Promise.allSettled(
+    uniqueEventIds.map((eventId) => eventsApi.get(eventId)),
+  );
+  const eventsById: Record<string, Event> = {};
+  for (const result of results) {
+    if (result.status === "fulfilled" && result.value) {
+      eventsById[result.value.id] = result.value;
     }
-
-    const typeResults = await Promise.allSettled(
-      newEvents.map(async (ev) => ({
-        event: ev,
-        types: (await ticketsApi.getTypesByEvent(ev.id)) ?? [],
-      })),
-    );
-
-    for (const result of typeResults) {
-      if (result.status !== "fulfilled") continue;
-      const { event, types } = result.value;
-      for (const tt of types) {
-        if (neededTypeIds.has(tt.id)) {
-          metaByTypeId[tt.id] = { event, ticketType: tt };
-          neededTypeIds.delete(tt.id);
-        }
-      }
-    }
-
-    const totalPages = res.pagination?.totalPages ?? 1;
-    if (page >= totalPages) {
-      break;
-    }
-    page += 1;
   }
-
-  return metaByTypeId;
+  return eventsById;
 }
 
 export default function MyTicketsPage() {
@@ -105,9 +72,9 @@ export default function MyTicketsPage() {
     authClient.useSession();
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [metaByTypeId, setMetaByTypeId] = useState<Record<string, TicketMeta>>(
-    {},
-  );
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<Pagination | null>(null);
+  const [eventsById, setEventsById] = useState<Record<string, Event>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<TicketFilter>("all");
@@ -119,27 +86,29 @@ export default function MyTicketsPage() {
     setLoading(true);
     setError(null);
     try {
-      const ownedTickets = await ticketsApi.listMine();
+      const res = await ticketsApi.listMine({ page, offset: 0 });
+      const ownedTickets = res.data ?? [];
       const sorted = [...ownedTickets].sort((a, b) => {
         const timeA = parseUtcDate(a.createdAt)?.getTime() ?? 0;
         const timeB = parseUtcDate(b.createdAt)?.getTime() ?? 0;
         return timeB - timeA;
       });
       setTickets(sorted);
+      setPagination(res.pagination);
 
       try {
-        const resolved = await resolveTicketMeta(sorted);
-        setMetaByTypeId(resolved);
+        const resolved = await resolveEventsForTickets(sorted);
+        setEventsById(resolved);
       } catch {
         // Keep base ticket info visible even if event enrichment fails.
-        setMetaByTypeId({});
+        setEventsById({});
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load tickets");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     if (isSessionLoading) return;
@@ -209,6 +178,12 @@ export default function MyTicketsPage() {
       </div>
     );
   }
+
+  const totalPages = Math.max(1, pagination?.totalPages ?? 1);
+  const qrTicketType = qrTicket?.type ?? undefined;
+  const qrEvent = qrTicketType?.eventId
+    ? eventsById[qrTicketType.eventId]
+    : undefined;
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -280,7 +255,7 @@ export default function MyTicketsPage() {
         <div className="py-12 text-center text-muted-foreground">
           Loading your tickets...
         </div>
-      ) : tickets.length === 0 ? (
+      ) : tickets.length === 0 && page === 1 ? (
         <Card className="text-center py-8">
           <CardHeader>
             <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
@@ -305,9 +280,10 @@ export default function MyTicketsPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredTickets.map((ticket) => {
-            const meta = metaByTypeId[ticket.ticketTypeId];
-            const event = meta?.event;
-            const ticketType = meta?.ticketType;
+            const ticketType = ticket.type ?? undefined;
+            const event = ticketType?.eventId
+              ? eventsById[ticketType.eventId]
+              : undefined;
             const isCopied = copiedId === ticket.id;
 
             return (
@@ -423,6 +399,35 @@ export default function MyTicketsPage() {
         </div>
       )}
 
+      {pagination && (pagination.totalPages > 1 || page > 1) && (
+        <div className="mt-6 flex items-center justify-between gap-4">
+          <p className="text-sm text-muted-foreground">
+            Page {pagination.page} of {totalPages} · {pagination.totalItems}{" "}
+            total
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
+
       {qrTicket && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -440,12 +445,11 @@ export default function MyTicketsPage() {
             <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
               <div className="space-y-1">
                 <CardTitle id="qr-dialog-title" className="text-lg">
-                  {metaByTypeId[qrTicket.ticketTypeId]?.event.name ??
-                    "Ticket QR Code"}
+                  {qrEvent?.name ?? "Ticket QR Code"}
                 </CardTitle>
                 <CardDescription>
-                  {metaByTypeId[qrTicket.ticketTypeId]?.ticketType.name
-                    ? `${metaByTypeId[qrTicket.ticketTypeId].ticketType.name} · Present this QR code at entry`
+                  {qrTicketType?.name
+                    ? `${qrTicketType.name} · Present this QR code at entry`
                     : "Present this QR code at entry"}
                 </CardDescription>
               </div>

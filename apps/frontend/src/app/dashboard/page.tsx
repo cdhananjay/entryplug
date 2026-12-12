@@ -19,14 +19,15 @@ import {
   type Event,
   eventsApi,
   type Pagination,
-  type TicketType,
   ticketsApi,
+  ticketTypesApi,
 } from "@/lib/api";
 import { getStoredRole, type Role } from "@/lib/auth";
 import { authClient } from "@/lib/auth-client";
 import {
   formatDateTime,
   formatPrice,
+  getTicketAvailability,
   toDateTimeLocalValue,
   toUtcIsoString,
 } from "@/lib/utils";
@@ -61,8 +62,6 @@ export default function DashboardPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [ticketEventId, setTicketEventId] = useState<string | null>(null);
-  const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
-  const [ticketsLoading, setTicketsLoading] = useState(false);
   const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
   const [ticketForm, setTicketForm] = useState({
     name: "",
@@ -70,8 +69,18 @@ export default function DashboardPage() {
     totalAvailable: "",
   });
 
+  const selectedTicketEvent =
+    ticketEventId !== null
+      ? (events.find((ev) => ev.id === ticketEventId) ?? null)
+      : null;
+  const ticketTypes = selectedTicketEvent?.ticketTypes ?? [];
+
   const [staffEventId, setStaffEventId] = useState<string | null>(null);
   const [staffUserId, setStaffUserId] = useState("");
+  const selectedStaffEvent =
+    staffEventId !== null
+      ? (events.find((ev) => ev.id === staffEventId) ?? null)
+      : null;
 
   const [validateEventId, setValidateEventId] = useState<string | null>(null);
   const [ticketCodeInput, setTicketCodeInput] = useState("");
@@ -100,18 +109,16 @@ export default function DashboardPage() {
     }
   }, [isOrganizer, page]);
 
-  const loadTicketTypes = useCallback(async (eventId: string) => {
-    setTicketsLoading(true);
-    try {
-      const data = await ticketsApi.getTypesByEvent(eventId);
-      setTicketTypes(data ?? []);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load ticket types",
+  const refreshEvent = useCallback(async (eventId: string) => {
+    const updated = await eventsApi.get(eventId);
+    if (updated) {
+      setEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === eventId
+            ? { ...ev, ...updated, ticketTypes: updated.ticketTypes ?? [] }
+            : ev,
+        ),
       );
-      setTicketTypes([]);
-    } finally {
-      setTicketsLoading(false);
     }
   }, []);
 
@@ -123,12 +130,6 @@ export default function DashboardPage() {
     }
     loadEvents();
   }, [isLoading, session, router, loadEvents]);
-
-  useEffect(() => {
-    if (!isOrganizer || ticketEventId === null) return;
-    setEditingTicketId(null);
-    loadTicketTypes(ticketEventId);
-  }, [isOrganizer, ticketEventId, loadTicketTypes]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -185,7 +186,6 @@ export default function DashboardPage() {
       await eventsApi.remove(id);
       if (ticketEventId === id) {
         setTicketEventId(null);
-        setTicketTypes([]);
         setEditingTicketId(null);
       }
       if (staffEventId === id) {
@@ -230,7 +230,7 @@ export default function DashboardPage() {
     setSuccess(null);
     setSubmitting(true);
     try {
-      await ticketsApi.createType({
+      await ticketTypesApi.create({
         eventId: ticketEventId,
         name: trimmedName,
         price: trimmedPrice,
@@ -239,7 +239,7 @@ export default function DashboardPage() {
       });
       setTicketForm({ name: "", price: "", totalAvailable: "" });
       setSuccess("Ticket type created");
-      await loadTicketTypes(ticketEventId);
+      await refreshEvent(ticketEventId);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to create ticket type",
@@ -265,6 +265,7 @@ export default function DashboardPage() {
       await eventsApi.addStaff(staffEventId, trimmedStaffId);
       setStaffUserId("");
       setSuccess("Staff member added to event");
+      await loadEvents();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to add staff member",
@@ -656,7 +657,10 @@ export default function DashboardPage() {
               <select
                 id="ticket-eventId"
                 value={ticketEventId}
-                onChange={(e) => setTicketEventId(e.target.value)}
+                onChange={(e) => {
+                  setTicketEventId(e.target.value);
+                  setEditingTicketId(null);
+                }}
                 className="mt-1 flex h-10 w-full max-w-md rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 required
               >
@@ -670,54 +674,51 @@ export default function DashboardPage() {
 
             <div className="space-y-3">
               <h3 className="text-sm font-medium">Existing ticket types</h3>
-              {ticketsLoading ? (
-                <p className="text-sm text-muted-foreground">
-                  Loading ticket types...
-                </p>
-              ) : ticketTypes.length === 0 ? (
+              {ticketTypes.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   No ticket types yet for this event.
                 </p>
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
-                  {ticketTypes.map((tt) => (
-                    <div
-                      key={tt.id}
-                      className="rounded-md border border-border p-3 space-y-2"
-                    >
-                      {editingTicketId === tt.id ? (
-                        <EditTicketTypeForm
-                          eventId={ticketEventId}
-                          ticketType={tt}
-                          onSaved={async () => {
-                            setEditingTicketId(null);
-                            setSuccess("Ticket type updated");
-                            await loadTicketTypes(ticketEventId);
-                          }}
-                          onCancel={() => setEditingTicketId(null)}
-                        />
-                      ) : (
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-1">
-                            <p className="font-medium text-sm">{tt.name}</p>
-                            <p className="text-sm text-muted-foreground">
-                              {formatPrice(tt.price)} · Remaining:{" "}
-                              {Math.max(0, tt.totalAvailable - tt.totalSold)} /{" "}
-                              {tt.totalAvailable} · Sold: {tt.totalSold}
-                            </p>
+                  {ticketTypes.map((tt) => {
+                    const { remaining, total } = getTicketAvailability(tt);
+                    return (
+                      <div
+                        key={tt.id}
+                        className="rounded-md border border-border p-3 space-y-2"
+                      >
+                        {editingTicketId === tt.id ? (
+                          <EditTicketTypeForm
+                            ticketType={tt}
+                            onSaved={async () => {
+                              setEditingTicketId(null);
+                              setSuccess("Ticket type updated");
+                              await refreshEvent(ticketEventId);
+                            }}
+                            onCancel={() => setEditingTicketId(null)}
+                          />
+                        ) : (
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <p className="font-medium text-sm">{tt.name}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {formatPrice(tt.price)} · Remaining: {remaining}{" "}
+                                / {total} · Sold: {tt.totalSold}
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditingTicketId(tt.id)}
+                            >
+                              Edit
+                            </Button>
                           </div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEditingTicketId(tt.id)}
-                          >
-                            Edit
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -783,7 +784,6 @@ export default function DashboardPage() {
                   type="button"
                   onClick={() => {
                     setTicketEventId(null);
-                    setTicketTypes([]);
                     setEditingTicketId(null);
                     setTicketForm({ name: "", price: "", totalAvailable: "" });
                   }}
@@ -852,6 +852,18 @@ export default function DashboardPage() {
               </div>
             </CardContent>
           </form>
+          {selectedStaffEvent?.staff && selectedStaffEvent.staff.length > 0 && (
+            <CardContent className="border-t border-border pt-4 space-y-2">
+              <h3 className="text-sm font-medium">Assigned staff</h3>
+              <ul className="space-y-1 text-sm text-muted-foreground">
+                {selectedStaffEvent.staff.map((member) => (
+                  <li key={member.id}>
+                    {member.name} ({member.email})
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          )}
         </Card>
       )}
 

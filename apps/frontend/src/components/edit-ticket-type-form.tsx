@@ -4,18 +4,16 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { type TicketType, ticketsApi } from "@/lib/api";
+import { type TicketType, ticketTypesApi } from "@/lib/api";
 
 type EditTicketTypeFormProps = {
-  eventId: string;
   ticketType: TicketType;
   onSaved: () => Promise<void> | void;
   onCancel: () => void;
 };
 
-/** Form for an event admin to update a ticket type's name and price via query params. */
+/** Form for an event admin to update a ticket type's name and price via query param. */
 export function EditTicketTypeForm({
-  eventId,
   ticketType,
   onSaved,
   onCancel,
@@ -50,7 +48,7 @@ export function EditTicketTypeForm({
     setError(null);
     setSubmitting(true);
     try {
-      await ticketsApi.updateType(eventId, ticketType.id, {
+      await ticketTypesApi.update(ticketType.id, {
         name: trimmedName,
         price: trimmedPrice,
       });
