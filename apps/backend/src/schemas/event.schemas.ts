@@ -33,15 +33,15 @@ export const createEventSchema = z.object({
 	body: z.object({
 		name: z.string().min(1),
 		venue: z.string().min(1),
-		dateTime: z.date(),
-		salesEndDay: z.date(),
+		dateTime: z.coerce.date(),
+		salesEndDay: z.coerce.date(),
 	}),
 });
 
 export const addStaffToEventSchema = z.object({
 	query: z.object({
-		eventId: z.uuid(),
-		staffId: z.uuid(),
+		eventId: z.string(),
+		staffId: z.string(),
 	}),
 });
 

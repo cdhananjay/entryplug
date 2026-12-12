@@ -18,6 +18,6 @@ export const createTicketSchema = z.object({
 export const validateTicketSchema = z.object({
 	body: z.object({
 		eventId: z.uuid(),
-		ticketCode: z.uuid(),
+		ticketCode: z.string().length(10),
 	}),
 });
