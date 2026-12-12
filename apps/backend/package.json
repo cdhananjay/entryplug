@@ -13,6 +13,7 @@
 	},
 	"dependencies": {
 		"@better-auth/drizzle-adapter": "^1.7.29",
+		"@better-auth/redis-storage": "^1.7.30",
 		"@event-management/shared": "workspace:*",
 		"@neondatabase/serverless": "^1.2.2",
 		"better-auth": "^1.7.29",
@@ -21,9 +22,9 @@
 		"drizzle-orm": "^1.0.0-rc.6",
 		"express": "^5.1.0",
 		"http-status-codes": "^2.3.0",
+		"ioredis": "^6.1.1",
 		"morgan": "^1.12.1",
 		"nanoid": "^6.0.2",
-		"redis": "^6.4.0",
 		"slugify": "^1.6.9",
 		"zod": "^4.6.7"
 	},
