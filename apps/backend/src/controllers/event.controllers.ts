@@ -7,16 +7,19 @@ import type { AuthRequest } from "../types/express";
 import { ApiResponse, PaginatedApiResponse } from "../util/api-response";
 import { ApiError } from "../util/api-error";
 import slugify from "slugify";
-import { invalidateCache } from "../util/invalidate-cache";
+import { nanoid } from "nanoid";
 
 export async function getAllEvents(req: Request, res: Response) {
 	const { page, offset } = req.query;
 	const totalEvents = await db.$count(event);
 	const totalPages = Math.ceil(totalEvents / 10);
-	const requestedEvents = await db
-		.select()
-		.from(event)
-		.offset((Number(page) - 1) * 10 + Number(offset));
+	const requestedEvents = await db.query.event.findMany({
+		with: {
+			ticketTypes: true,
+		},
+		offset: (Number(page) - 1) * 10 + Number(offset),
+		limit: 10,
+	});
 	return res.status(StatusCodes.OK).json(
 		new PaginatedApiResponse(
 			StatusCodes.OK,
@@ -32,15 +35,22 @@ export async function getAllEvents(req: Request, res: Response) {
 	);
 }
 
-export async function getEventsByAdminId(req: AuthRequest, res: Response) {
+export async function getOwnedEvents(req: AuthRequest, res: Response) {
 	const { page, offset } = req.query;
 	const totalEvents = await db.$count(event, eq(event.adminId, req.user.id));
 	const totalPages = Math.ceil(totalEvents / 10);
-	const requestedEvents = await db
-		.select()
-		.from(event)
-		.where(eq(event.adminId, req.user.id))
-		.offset((Number(page) - 1) * 10 + Number(offset));
+	const requestedEvents = await db.query.event.findMany({
+		with: {
+			admin: true,
+			staff: true,
+			ticketTypes: true,
+		},
+		where: {
+			adminId: req.user.id,
+		},
+		offset: (Number(page) - 1) * 10 + Number(offset),
+		limit: 10,
+	});
 	return res.status(StatusCodes.OK).json(
 		new PaginatedApiResponse(
 			StatusCodes.OK,
@@ -56,32 +66,29 @@ export async function getEventsByAdminId(req: AuthRequest, res: Response) {
 	);
 }
 
-// ======================================================================
-// TODO: reduce number of queries
-// ======================================================================
-export async function getEventsByStaffId(req: AuthRequest, res: Response) {
+export async function getStaffedEvents(req: AuthRequest, res: Response) {
 	const { page, offset } = req.query;
 	const totalEvents = await db.$count(
 		eventStaff,
 		eq(eventStaff.staffId, req.user.id),
 	);
 	const totalPages = Math.ceil(totalEvents / 10);
-	const eventIds = await db
-		.select()
-		.from(eventStaff)
-		.where(eq(eventStaff.staffId, req.user.id))
-		.offset((Number(page) - 1) * 10 + Number(offset));
-	const events = [];
-	for (const id of eventIds) {
-		events.push(
-			(
-				await db
-					.select()
-					.from(event)
-					.where(eq(event.id, String(id.eventId)))
-			)[0],
-		);
-	}
+	const data = await db.query.user.findFirst({
+		with: {
+			staffedEvents: {
+				with: {
+					admin: true,
+					ticketTypes: true,
+				},
+				limit: 10,
+				offset: (Number(page) - 1) * 10 + Number(offset),
+			},
+		},
+		where: {
+			id: req.user.id,
+		},
+	});
+	const requestedEvents = data?.staffedEvents ?? [];
 	return res.status(StatusCodes.OK).json(
 		new PaginatedApiResponse(
 			StatusCodes.OK,
@@ -92,17 +99,21 @@ export async function getEventsByStaffId(req: AuthRequest, res: Response) {
 				totalItems: totalEvents,
 				totalPages: totalPages,
 			},
-			events,
+			requestedEvents,
 		),
 	);
 }
 
 export async function getEventById(req: Request, res: Response) {
-	const id = Number(req.params.id);
-	const [requestedEvent] = await db
-		.select()
-		.from(event)
-		.where(eq(event.id, String(id)));
+	const id = String(req.params.id);
+	const requestedEvent = await db.query.event.findFirst({
+		where: {
+			id: id,
+		},
+		with: {
+			ticketTypes: true,
+		},
+	});
 	if (!requestedEvent)
 		return res
 			.status(StatusCodes.NOT_FOUND)
@@ -113,10 +124,14 @@ export async function getEventById(req: Request, res: Response) {
 }
 
 export async function getEventBySlug(req: Request, res: Response) {
-	const [requestedEvent] = await db
-		.select()
-		.from(event)
-		.where(eq(event.slug, String(req.params.slug)));
+	const requestedEvent = await db.query.event.findFirst({
+		where: {
+			slug: String(req.params.slug),
+		},
+		with: {
+			ticketTypes: true,
+		},
+	});
 	if (!requestedEvent)
 		return res
 			.status(StatusCodes.NOT_FOUND)
@@ -167,14 +182,12 @@ export async function createEvent(req: AuthRequest, res: Response) {
 			adminId: req.user.id,
 			name: req.body.name,
 			salesEndDay: req.body.salesEndDay,
-			slug: slugify(`${req.body.name}-${Date.now().valueOf()}`, {
+			slug: slugify(`${req.body.name}-${nanoid(5)}`, {
 				lower: true,
 				strict: true,
 			}),
 		})
 		.returning();
-	await invalidateCache("event", req.user.id);
-	await invalidateCache("event", "public");
 	return res
 		.status(StatusCodes.CREATED)
 		.json(new ApiResponse(StatusCodes.CREATED, createdEvent));
@@ -202,8 +215,6 @@ export async function updateEventById(req: AuthRequest, res: Response) {
 					"Unauthorized to update the given event. Or event not found.",
 				),
 			);
-	await invalidateCache("event", req.user.id);
-	await invalidateCache("event", "public");
 	return res
 		.status(StatusCodes.OK)
 		.json(new ApiResponse(StatusCodes.OK, updatedEvent));
@@ -211,10 +222,15 @@ export async function updateEventById(req: AuthRequest, res: Response) {
 
 export async function addStaffToEvent(req: AuthRequest, res: Response) {
 	const { eventId, staffId } = req.query;
-	const [requestedEvent] = await db
-		.select()
-		.from(event)
-		.where(and(eq(event.id, String(eventId)), eq(event.adminId, req.user.id)));
+	const requestedEvent = await db.query.event.findFirst({
+		where: {
+			id: String(eventId),
+			adminId: req.user.id,
+		},
+		with: {
+			staff: true,
+		},
+	});
 	if (!requestedEvent)
 		return res
 			.status(StatusCodes.UNAUTHORIZED)
@@ -224,15 +240,9 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 					"Unauthorized to add staff to this event. Or event not found.",
 				),
 			);
-	const [preExisting] = await db
-		.select()
-		.from(eventStaff)
-		.where(
-			and(
-				eq(eventStaff.eventId, String(eventId)),
-				eq(eventStaff.staffId, String(staffId)),
-			),
-		);
+	const [preExisting] = requestedEvent.staff.filter(
+		(user) => user.id === staffId,
+	);
 	if (preExisting)
 		return res
 			.status(StatusCodes.NO_CONTENT)
@@ -241,7 +251,6 @@ export async function addStaffToEvent(req: AuthRequest, res: Response) {
 		eventId: String(eventId),
 		staffId: String(staffId),
 	});
-	await invalidateCache("eventStaff", req.user.id);
 	return res
 		.status(StatusCodes.CREATED)
 		.json(new ApiResponse(StatusCodes.CREATED));
@@ -251,8 +260,6 @@ export async function deleteEventById(req: AuthRequest, res: Response) {
 	await db
 		.delete(event)
 		.where(and(eq(event.id, req.body.id), eq(event.adminId, req.user.id)));
-	await invalidateCache("event", req.user.id);
-	await invalidateCache("event", "public");
 	return res
 		.status(StatusCodes.NO_CONTENT)
 		.json(new ApiResponse(StatusCodes.NO_CONTENT));

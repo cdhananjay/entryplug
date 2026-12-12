@@ -11,16 +11,17 @@ import { ticketRouter } from "./routes/ticket.routes";
 import { noCache } from "./middlewares/no-cache.middleware";
 import { requestTimeout } from "./middlewares/timeout.middleware";
 import { shutdownCheck } from "./middlewares/shutdown.middleware";
-import { createClient } from "redis";
+// import { createClient } from "redis";
+import { ticketTypeRouter } from "./routes/ticket-type.routes";
 
 const app = express();
 
-export const redis = await createClient({ url: process.env.REDIS_URL })
-	.on("error", (err) => {
-		console.error("Redis Client Error: ", err);
-		process.exit(1);
-	})
-	.connect();
+// export const redis = await createClient({ url: process.env.REDIS_URL })
+// 	.on("error", (err) => {
+// 		console.error("Redis Client Error: ", err);
+// 		process.exit(1);
+// 	})
+// 	.connect();
 
 app.use(morgan("dev"));
 
@@ -44,5 +45,6 @@ app.use("/api/health", noCache, healthRouter);
 
 app.use("/api/event", eventRouter);
 app.use("/api/ticket", ticketRouter);
+app.use("/api/ticket-type", ticketTypeRouter);
 
 export default app;
