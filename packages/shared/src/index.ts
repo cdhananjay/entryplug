@@ -1,3 +1,3 @@
-export const APP_NAME = "Event Management";
+export const APP_NAME = "entryplug";
 
 export const API_VERSION = "v1";

@@ -1,4 +1,4 @@
-# @event-management/backend
+# @entryplug/backend
 
 Express 5 + Bun backend for event management, ticketing, and staff check-in, backed by Drizzle ORM (Neon PostgreSQL) and Better Auth (with Redis secondary storage).
 

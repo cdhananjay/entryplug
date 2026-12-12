@@ -1,4 +1,4 @@
-# event-management
+# entryplug
 
 To install dependencies:
 

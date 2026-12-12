@@ -1,5 +1,5 @@
 {
-  "name": "event-management",
+  "name": "entryplug",
   "private": true,
   "workspaces": [
     "apps/*",

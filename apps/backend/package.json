@@ -1,5 +1,5 @@
 {
-	"name": "@event-management/backend",
+	"name": "@entryplug/backend",
 	"private": true,
 	"scripts": {
 		"dev": "bun --watch src/server.ts",
@@ -14,7 +14,7 @@
 	"dependencies": {
 		"@better-auth/drizzle-adapter": "^1.7.29",
 		"@better-auth/redis-storage": "^1.7.30",
-		"@event-management/shared": "workspace:*",
+		"@entryplug/shared": "workspace:*",
 		"@neondatabase/serverless": "^1.2.2",
 		"better-auth": "^1.7.29",
 		"cors": "^2.8.5",
