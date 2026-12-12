@@ -1,6 +1,8 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,12 +14,13 @@ type EditTicketTypeFormProps = {
   onCancel: () => void;
 };
 
-/** Form for an event admin to update a ticket type's name and price via query param. */
+/** Form for an event organizer to update a ticket type's name and price. */
 export function EditTicketTypeForm({
   ticketType,
   onSaved,
   onCancel,
 }: EditTicketTypeFormProps) {
+  const toast = useToast();
   const [name, setName] = useState(ticketType.name);
   const [price, setPrice] = useState(String(ticketType.price));
   const [submitting, setSubmitting] = useState(false);
@@ -39,9 +42,9 @@ export function EditTicketTypeForm({
       !trimmedName ||
       !trimmedPrice ||
       !Number.isFinite(parsedPrice) ||
-      parsedPrice < 0
+      parsedPrice <= 0
     ) {
-      setError("Please enter a valid ticket type name and non-negative price.");
+      setError("Enter a valid tier name and a price greater than $0.");
       return;
     }
 
@@ -50,13 +53,15 @@ export function EditTicketTypeForm({
     try {
       await ticketTypesApi.update(ticketType.id, {
         name: trimmedName,
-        price: trimmedPrice,
+        price: parsedPrice,
       });
+      toast.success("Ticket tier updated", `${trimmedName} saved.`);
       await onSaved();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to update ticket type",
-      );
+      const msg =
+        err instanceof Error ? err.message : "Failed to update ticket type";
+      setError(msg);
+      toast.error("Update failed", msg);
     } finally {
       setSubmitting(false);
     }
@@ -64,12 +69,14 @@ export function EditTicketTypeForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <Label htmlFor={`edit-ticket-name-${ticketType.id}`}>
-            Ticket type name
-          </Label>
+        <div className="space-y-1.5">
+          <Label htmlFor={`edit-ticket-name-${ticketType.id}`}>Tier name</Label>
           <Input
             id={`edit-ticket-name-${ticketType.id}`}
             value={name}
@@ -77,12 +84,14 @@ export function EditTicketTypeForm({
             required
           />
         </div>
-        <div>
-          <Label htmlFor={`edit-ticket-price-${ticketType.id}`}>Price</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor={`edit-ticket-price-${ticketType.id}`}>
+            Price (USD)
+          </Label>
           <Input
             id={`edit-ticket-price-${ticketType.id}`}
             type="number"
-            min="0"
+            min="0.01"
             step="0.01"
             value={price}
             onChange={(e) => setPrice(e.target.value)}
@@ -92,7 +101,8 @@ export function EditTicketTypeForm({
       </div>
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={submitting}>
-          Save changes
+          {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          Save tier
         </Button>
         <Button
           type="button"

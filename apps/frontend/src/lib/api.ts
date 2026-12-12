@@ -79,9 +79,9 @@ export type CreateEventInput = {
 
 export type UpdateEventInput = {
   name: string;
-  dateTime: string;
+  dateTime?: string;
   venue: string;
-  salesEndDay: string;
+  salesEndDay?: string;
 };
 
 export type Ticket = {
@@ -98,15 +98,42 @@ export type Ticket = {
 export type CreateTicketTypeInput = {
   eventId: string;
   name: string;
-  price: string;
+  price: string | number;
   totalAvailable: number;
   totalSold?: number;
 };
 
 export type UpdateTicketTypeInput = {
   name: string;
-  price: string;
+  price: string | number;
 };
+
+/** Formats backend Zod validation arrays into readable user-facing text. */
+function formatErrorMessage(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("[")) return trimmed;
+  try {
+    const parsed = JSON.parse(trimmed) as Array<{
+      field?: string;
+      message?: string;
+    }>;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed
+        .map((issue) => {
+          const cleanField = issue.field
+            ?.replace(/^(body|query|params)\./, "")
+            .trim();
+          return cleanField
+            ? `${cleanField}: ${issue.message ?? "Invalid value"}`
+            : (issue.message ?? "Invalid value");
+        })
+        .join(" · ");
+    }
+  } catch {
+    // Fall back to raw message.
+  }
+  return trimmed;
+}
 
 async function requestRaw<T>(
   path: string,
@@ -137,7 +164,7 @@ async function requestRaw<T>(
           statusCode = body.statusCode;
         }
         if (body?.message) {
-          message = body.message;
+          message = formatErrorMessage(String(body.message));
         }
       } catch {
         // ignore parse error
@@ -161,7 +188,9 @@ async function requestRaw<T>(
   ) {
     throw new ApiClientError(
       typeof body.statusCode === "number" ? body.statusCode : res.status,
-      typeof body.message === "string" ? body.message : "Request failed",
+      typeof body.message === "string"
+        ? formatErrorMessage(body.message)
+        : "Request failed",
     );
   }
 
@@ -225,12 +254,14 @@ export const eventsApi = {
   update: (id: string, body: UpdateEventInput) =>
     request<Event>(`/events/${id}`, {
       method: "PUT",
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        name: body.name,
+        venue: body.venue,
+      }),
     }),
   remove: (id: string) =>
     request<void>(`/events/${id}`, {
       method: "DELETE",
-      body: JSON.stringify({ id }),
     }),
   adminList: async (query?: ListQuery): Promise<PaginatedResult<Event[]>> => {
     const res = await requestPaginated<Event[]>("/events/admin", query);
@@ -269,15 +300,14 @@ export const ticketsApi = {
     request<Ticket>(`/tickets/${ticketTypeId}`, {
       method: "POST",
     }),
-  validate: (eventId: string, ticketCode: string) => {
-    const params = new URLSearchParams({
-      eventId,
-      ticketCode,
-    });
-    return request<null>(`/tickets?${params.toString()}`, {
+  validate: (eventId: string, ticketCode: string) =>
+    request<null>("/tickets", {
       method: "PATCH",
-    });
-  },
+      body: JSON.stringify({
+        eventId,
+        ticketCode,
+      }),
+    }),
 };
 
 export const ticketTypesApi = {
@@ -285,15 +315,19 @@ export const ticketTypesApi = {
     request<TicketType>("/ticket-types", {
       method: "POST",
       body: JSON.stringify({
-        ...body,
         id: body.eventId,
+        name: body.name,
+        price: Number(body.price),
+        totalAvailable: body.totalAvailable,
+        totalSold: body.totalSold ?? 0,
       }),
     }),
-  update: (id: string, body: UpdateTicketTypeInput) => {
-    const params = new URLSearchParams({ id });
-    return request<TicketType>(`/ticket-types?${params.toString()}`, {
+  update: (id: string, body: UpdateTicketTypeInput) =>
+    request<TicketType>(`/ticket-types/${id}`, {
       method: "PUT",
-      body: JSON.stringify(body),
-    });
-  },
+      body: JSON.stringify({
+        name: body.name,
+        price: Number(body.price),
+      }),
+    }),
 };

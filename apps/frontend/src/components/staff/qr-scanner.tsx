@@ -1,9 +1,10 @@
 "use client";
 
 import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";
-import { Camera, CameraOff, ImageUp } from "lucide-react";
+import { Camera, CameraOff, ImageUp, ScanLine } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface DetectedBarcode {
   rawValue: string;
@@ -24,6 +25,7 @@ type WindowWithBarcodeDetector = Window & {
 
 type QrScannerProps = {
   disabled?: boolean;
+  autoStart?: boolean;
   onDetected: (code: string) => Promise<void> | void;
 };
 
@@ -45,11 +47,14 @@ async function hasNativeQrDetector(): Promise<boolean> {
 }
 
 /**
- * Staff QR code scanner supporting live camera capture and uploaded QR images.
- * Uses the native browser BarcodeDetector API when available and falls back to
- * @zxing/browser on devices without BarcodeDetector support.
+ * Mobile-first QR scanner with full-bleed camera viewfinder, targeting reticle,
+ * native BarcodeDetector + @zxing/browser fallback, and image upload fallback.
  */
-export function QrScanner({ disabled = false, onDetected }: QrScannerProps) {
+export function QrScanner({
+  disabled = false,
+  autoStart = false,
+  onDetected,
+}: QrScannerProps) {
   const [useNativeDetector, setUseNativeDetector] = useState<boolean | null>(
     null,
   );
@@ -63,6 +68,7 @@ export function QrScanner({ disabled = false, onDetected }: QrScannerProps) {
   const zxingControlsRef = useRef<IScannerControls | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const processingRef = useRef(false);
+  const autoStartedRef = useRef(false);
 
   const stopCamera = useCallback(() => {
     if (intervalRef.current !== null) {
@@ -85,40 +91,26 @@ export function QrScanner({ disabled = false, onDetected }: QrScannerProps) {
     setCameraActive(false);
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    hasNativeQrDetector().then((supported) => {
-      if (!cancelled) {
-        setUseNativeDetector(supported);
-      }
-    });
-    return () => {
-      cancelled = true;
-      stopCamera();
-    };
-  }, [stopCamera]);
-
   const handleDecodedValue = useCallback(
     async (rawValue: string) => {
       const code = rawValue.trim();
-      if (code.length !== 10) {
-        setScannerError(
-          `Invalid QR code: expected a 10-character ticket code (got ${code.length}).`,
-        );
+      if (!code) {
+        setScannerError("QR code was empty.");
         return;
       }
-
       setScannerError(null);
       await onDetected(code);
     },
     [onDetected],
   );
 
-  async function startCamera() {
+  const startCamera = useCallback(async () => {
     setScannerError(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setScannerError("Camera access is not available in this browser.");
+      setScannerError(
+        "Camera access is unavailable in this browser. Use manual entry or upload a QR image below.",
+      );
       return;
     }
 
@@ -153,7 +145,27 @@ export function QrScanner({ disabled = false, onDetected }: QrScannerProps) {
 
     streamRef.current = stream;
     setCameraActive(true);
-  }
+  }, [useNativeDetector]);
+
+  useEffect(() => {
+    let cancelled = false;
+    hasNativeQrDetector().then((supported) => {
+      if (!cancelled) {
+        setUseNativeDetector(supported);
+      }
+    });
+    return () => {
+      cancelled = true;
+      stopCamera();
+    };
+  }, [stopCamera]);
+
+  useEffect(() => {
+    if (autoStart && !autoStartedRef.current && !disabled) {
+      autoStartedRef.current = true;
+      startCamera();
+    }
+  }, [autoStart, disabled, startCamera]);
 
   useEffect(() => {
     if (!cameraActive || !streamRef.current || !videoRef.current) return;
@@ -166,9 +178,7 @@ export function QrScanner({ disabled = false, onDetected }: QrScannerProps) {
 
     if (Detector) {
       videoEl.srcObject = stream;
-      videoEl.play().catch(() => {
-        // Ignore autoplay errors if browser blocks unmuted play; video is muted.
-      });
+      videoEl.play().catch(() => {});
 
       const detector = new Detector({ formats: ["qr_code"] });
       intervalRef.current = window.setInterval(async () => {
@@ -188,11 +198,11 @@ export function QrScanner({ disabled = false, onDetected }: QrScannerProps) {
             await handleDecodedValue(firstValue);
           }
         } catch {
-          // Ignore transient frame decode errors while scanning.
+          // Ignore transient frame decode errors
         } finally {
           processingRef.current = false;
         }
-      }, 200);
+      }, 180);
 
       return () => {
         if (intervalRef.current !== null) {
@@ -298,40 +308,105 @@ export function QrScanner({ disabled = false, onDetected }: QrScannerProps) {
   }
 
   return (
-    <div className="space-y-3 border-t border-border pt-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-3">
+      {/* Camera Viewfinder */}
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-3xl border border-border bg-zinc-950 text-white",
+          cameraActive ? "h-[46vh] min-h-[280px] max-h-[440px]" : "h-56",
+        )}
+      >
+        {cameraActive ? (
+          <>
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              className="h-full w-full object-cover"
+            />
+            {/* Corner Reticle Overlay */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25"
+            >
+              <div className="relative h-52 w-52 sm:h-60 sm:w-60">
+                <span className="absolute left-0 top-0 h-8 w-8 rounded-tl-2xl border-l-4 border-t-4 border-primary" />
+                <span className="absolute right-0 top-0 h-8 w-8 rounded-tr-2xl border-r-4 border-t-4 border-primary" />
+                <span className="absolute bottom-0 left-0 h-8 w-8 rounded-bl-2xl border-b-4 border-l-4 border-primary" />
+                <span className="absolute bottom-0 right-0 h-8 w-8 rounded-br-2xl border-b-4 border-r-4 border-primary" />
+                <div className="absolute inset-x-3 top-1/2 h-0.5 bg-primary/80 shadow-[0_0_12px_var(--primary)] animate-pulse" />
+              </div>
+            </div>
+            <div className="absolute inset-x-0 bottom-3 text-center">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
+                <ScanLine className="h-3.5 w-3.5 text-primary" />
+                Align attendee QR code inside frame
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10">
+              <Camera className="h-7 w-7 text-primary" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-display text-base font-semibold">
+                Door Camera Ready
+              </p>
+              <p className="text-xs text-zinc-400 max-w-xs">
+                Tap below to open your rear camera and scan guest passes
+                hands-free.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {scannerError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs sm:text-sm text-destructive"
+        >
+          {scannerError}
+        </div>
+      )}
+
+      {/* One-handed Large Touch Controls */}
+      <div className="grid grid-cols-2 gap-2.5">
         {cameraActive ? (
           <Button
             type="button"
-            variant="outline"
-            size="sm"
+            variant="destructive"
+            size="xl"
+            className="col-span-1"
             onClick={stopCamera}
           >
-            <CameraOff className="h-4 w-4 mr-1.5" />
-            Stop camera
+            <CameraOff className="h-5 w-5" />
+            Stop Camera
           </Button>
         ) : (
           <Button
             type="button"
-            variant="outline"
-            size="sm"
+            size="xl"
+            className="col-span-1"
             disabled={disabled}
             onClick={startCamera}
           >
-            <Camera className="h-4 w-4 mr-1.5" />
-            Scan QR code
+            <Camera className="h-5 w-5" />
+            Open Camera
           </Button>
         )}
 
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size="xl"
           disabled={disabled || scanningImage}
           onClick={() => fileInputRef.current?.click()}
         >
-          <ImageUp className="h-4 w-4 mr-1.5" />
-          {scanningImage ? "Scanning image..." : "Scan QR image"}
+          <ImageUp className="h-5 w-5" />
+          {scanningImage ? "Reading..." : "QR Image"}
         </Button>
 
         <input
@@ -343,26 +418,6 @@ export function QrScanner({ disabled = false, onDetected }: QrScannerProps) {
           aria-label="Upload QR code image"
         />
       </div>
-
-      {scannerError && (
-        <p className="text-xs text-destructive">{scannerError}</p>
-      )}
-
-      {cameraActive && (
-        <div className="space-y-2">
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            autoPlay
-            className="w-full max-w-md max-h-72 rounded-md border border-border bg-black object-cover"
-          />
-          <p className="text-xs text-muted-foreground">
-            Point the camera at the attendee&apos;s QR code to validate
-            automatically.
-          </p>
-        </div>
-      )}
     </div>
   );
 }

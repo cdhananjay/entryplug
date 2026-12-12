@@ -1,231 +1,251 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Compass, RefreshCw } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { EventCard } from "@/components/events/event-card";
+import {
+  type DateFilter,
+  EventFilters,
+  type PriceFilter,
+  type SortOption,
+} from "@/components/events/event-filters";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { EventGridSkeleton } from "@/components/shared/page-skeleton";
 import { Button } from "@/components/ui/button";
+import { type Event, eventsApi, type Pagination } from "@/lib/api";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  type Event,
-  eventsApi,
-  type Pagination,
-  type TicketType,
-  ticketsApi,
-} from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
-import {
-  formatDateTime,
-  formatPrice,
-  getTicketAvailability,
-} from "@/lib/utils";
+  type EventCategory,
+  getEventPriceSummary,
+  inferEventCategory,
+} from "@/lib/event-visuals";
+import { parseUtcDate } from "@/lib/utils";
 
-export default function EventsPage() {
-  const router = useRouter();
-  const { data: session } = authClient.useSession();
+function EventsDiscoveryContent() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get("q") ?? "";
+
   const [events, setEvents] = useState<Event[]>([]);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
-  const [buyingTicketId, setBuyingTicketId] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [search, setSearch] = useState(initialQuery);
+  const [location, setLocation] = useState("");
+  const [category, setCategory] = useState<"all" | EventCategory>("all");
+  const [dateFilter, setDateFilter] = useState<DateFilter>("all");
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
+  const [sortBy, setSortBy] = useState<SortOption>("soonest");
 
   useEffect(() => {
-    let cancelled = false;
+    const q = searchParams.get("q") ?? "";
+    setSearch(q);
+  }, [searchParams]);
+
+  const loadEvents = useCallback(async () => {
     setLoading(true);
     setError(null);
-    eventsApi
-      .list({ page, offset: 0 })
-      .then((res) => {
-        if (!cancelled) {
-          setEvents(res.data ?? []);
-          setPagination(res.pagination);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(err.message ?? "Failed to load events");
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const res = await eventsApi.list({ page, offset: 0 });
+      setEvents(res.data ?? []);
+      setPagination(res.pagination);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load events");
+    } finally {
+      setLoading(false);
+    }
   }, [page]);
 
-  function toggleTicketTypes(eventId: string) {
-    setStatusMessage(null);
-    setExpandedEventId((prev) => (prev === eventId ? null : eventId));
-  }
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
 
-  async function handleBuyTicket(eventId: string, ticketType: TicketType) {
-    if (!session) {
-      router.push("/login");
-      return;
-    }
+  const filteredEvents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const loc = location.trim().toLowerCase();
+    const now = new Date();
 
-    setStatusMessage(null);
-    setBuyingTicketId(ticketType.id);
-    try {
-      const purchased = await ticketsApi.buy(ticketType.id);
-      setStatusMessage({
-        type: "success",
-        text: purchased?.code
-          ? `Ticket purchased for ${ticketType.name} (Code: ${purchased.code})`
-          : purchased?.id
-            ? `Ticket #${purchased.id} purchased for ${ticketType.name}`
-            : `Ticket purchased for ${ticketType.name}`,
-      });
-      const updatedEvent = await eventsApi.get(eventId);
-      if (updatedEvent) {
-        setEvents((prev) =>
-          prev.map((ev) => (ev.id === eventId ? updatedEvent : ev)),
-        );
+    const list = events.filter((ev) => {
+      if (q) {
+        const matchesQuery =
+          ev.name.toLowerCase().includes(q) ||
+          ev.venue.toLowerCase().includes(q);
+        if (!matchesQuery) return false;
       }
-    } catch (err) {
-      setStatusMessage({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to buy ticket",
-      });
-    } finally {
-      setBuyingTicketId(null);
-    }
-  }
 
-  if (loading) {
-    return <div className="p-4">Loading events...</div>;
-  }
+      if (loc && !ev.venue.toLowerCase().includes(loc)) {
+        return false;
+      }
 
-  if (error) {
-    return <div className="p-4 text-destructive">{error}</div>;
-  }
+      if (category !== "all" && inferEventCategory(ev) !== category) {
+        return false;
+      }
 
-  if (events.length === 0 && page === 1) {
-    return <div className="p-4">No events found.</div>;
+      if (dateFilter !== "all") {
+        const dt = parseUtcDate(ev.dateTime);
+        if (!dt) return false;
+        const diffDays = (dt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+        if (dateFilter === "today") {
+          const sameDay =
+            dt.getFullYear() === now.getFullYear() &&
+            dt.getMonth() === now.getMonth() &&
+            dt.getDate() === now.getDate();
+          if (!sameDay) return false;
+        } else if (dateFilter === "week") {
+          if (diffDays < -0.5 || diffDays > 7) return false;
+        } else if (dateFilter === "month") {
+          if (diffDays < -0.5 || diffDays > 30) return false;
+        }
+      }
+
+      if (priceFilter !== "all") {
+        const { minPrice } = getEventPriceSummary(ev);
+        if (minPrice === null) return false;
+        if (priceFilter === "free" && minPrice !== 0) return false;
+        if (priceFilter === "under25" && (minPrice <= 0 || minPrice >= 25))
+          return false;
+        if (priceFilter === "25to100" && (minPrice < 25 || minPrice > 100))
+          return false;
+        if (priceFilter === "over100" && minPrice <= 100) return false;
+      }
+
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "name") {
+        return a.name.localeCompare(b.name);
+      }
+      if (sortBy === "price_asc" || sortBy === "price_desc") {
+        const pa = getEventPriceSummary(a).minPrice ?? Number.MAX_SAFE_INTEGER;
+        const pb = getEventPriceSummary(b).minPrice ?? Number.MAX_SAFE_INTEGER;
+        return sortBy === "price_asc" ? pa - pb : pb - pa;
+      }
+      const ta = parseUtcDate(a.dateTime)?.getTime() ?? 0;
+      const tb = parseUtcDate(b.dateTime)?.getTime() ?? 0;
+      return ta - tb;
+    });
+  }, [events, search, location, category, dateFilter, priceFilter, sortBy]);
+
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+      location.trim() ||
+      category !== "all" ||
+      dateFilter !== "all" ||
+      priceFilter !== "all" ||
+      sortBy !== "soonest",
+  );
+
+  function resetFilters() {
+    setSearch("");
+    setLocation("");
+    setCategory("all");
+    setDateFilter("all");
+    setPriceFilter("all");
+    setSortBy("soonest");
   }
 
   const totalPages = Math.max(1, pagination?.totalPages ?? 1);
 
   return (
-    <div className="p-4">
-      <h1 className="text-2xl font-semibold mb-4">Events</h1>
-      {statusMessage && (
-        <p
-          className={`mb-4 text-sm ${
-            statusMessage.type === "error"
-              ? "text-destructive"
-              : "text-green-700"
-          }`}
+    <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight">
+            Discover Events
+          </h1>
+          <p className="text-sm sm:text-base text-muted-foreground">
+            Browse live experiences, compare ticket tiers, and get your QR pass
+            instantly.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={loadEvents}
+          disabled={loading}
         >
-          {statusMessage.text}
-        </p>
-      )}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {events.map((event) => {
-          const isExpanded = expandedEventId === event.id;
-          const ticketTypes = event.ticketTypes ?? [];
-
-          return (
-            <Card key={event.id} className="flex flex-col">
-              <CardHeader>
-                <CardTitle>
-                  <Link
-                    href={`/events/${event.slug}`}
-                    className="hover:underline"
-                  >
-                    {event.name}
-                  </Link>
-                </CardTitle>
-                <CardDescription>
-                  {event.venue} · {formatDateTime(event.dateTime)}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 flex-1">
-                <p className="text-sm text-muted-foreground">
-                  Sales end: {formatDateTime(event.salesEndDay)}
-                </p>
-
-                {isExpanded && (
-                  <div className="border-t border-border pt-3 space-y-2">
-                    {ticketTypes.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">
-                        No ticket types available.
-                      </p>
-                    ) : (
-                      ticketTypes.map((tt) => {
-                        const { remaining, total } = getTicketAvailability(tt);
-                        return (
-                          <div
-                            key={tt.id}
-                            className="flex items-center justify-between gap-2 text-sm"
-                          >
-                            <div>
-                              <span className="font-medium">{tt.name}</span>{" "}
-                              <span className="text-muted-foreground">
-                                · {formatPrice(tt.price)} · {remaining} /{" "}
-                                {total} left
-                              </span>
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={
-                                remaining <= 0 || buyingTicketId === tt.id
-                              }
-                              onClick={() => handleBuyTicket(event.id, tt)}
-                            >
-                              {remaining <= 0
-                                ? "Sold out"
-                                : buyingTicketId === tt.id
-                                  ? "Buying..."
-                                  : session
-                                    ? "Buy"
-                                    : "Sign in"}
-                            </Button>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </CardContent>
-              <CardFooter className="gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => toggleTicketTypes(event.id)}
-                >
-                  {isExpanded ? "Hide tickets" : "Buy tickets"}
-                </Button>
-                <Link href={`/events/${event.slug}`}>
-                  <Button type="button" variant="ghost" size="sm">
-                    Details
-                  </Button>
-                </Link>
-              </CardFooter>
-            </Card>
-          );
-        })}
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
       </div>
-      {(totalPages > 1 || page > 1) && (
-        <div className="mt-6 flex items-center justify-between gap-4">
-          <p className="text-sm text-muted-foreground">
+
+      <EventFilters
+        search={search}
+        onSearchChange={setSearch}
+        location={location}
+        onLocationChange={setLocation}
+        category={category}
+        onCategoryChange={setCategory}
+        dateFilter={dateFilter}
+        onDateFilterChange={setDateFilter}
+        priceFilter={priceFilter}
+        onPriceFilterChange={setPriceFilter}
+        sortBy={sortBy}
+        onSortByChange={setSortBy}
+        onReset={resetFilters}
+        hasActiveFilters={hasActiveFilters}
+      />
+
+      {loading ? (
+        <EventGridSkeleton count={6} />
+      ) : error ? (
+        <ErrorState
+          title="Couldn't load events"
+          message={error}
+          onRetry={loadEvents}
+        />
+      ) : filteredEvents.length === 0 ? (
+        <EmptyState
+          icon={Compass}
+          title={
+            hasActiveFilters
+              ? "No events match those filters"
+              : "No events found"
+          }
+          description={
+            hasActiveFilters
+              ? "Try broadening your search, category, or price range."
+              : "Check back soon for newly published events."
+          }
+          action={
+            hasActiveFilters ? (
+              <Button variant="outline" onClick={resetFilters}>
+                Reset all filters
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          <div className="flex items-center justify-between text-xs sm:text-sm text-muted-foreground">
+            <span>
+              Showing{" "}
+              <strong className="font-semibold text-foreground">
+                {filteredEvents.length}
+              </strong>{" "}
+              {filteredEvents.length === 1 ? "event" : "events"}
+              {pagination && !hasActiveFilters
+                ? ` of ${pagination.totalItems} total`
+                : ""}
+            </span>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredEvents.map((ev) => (
+              <EventCard key={ev.id} event={ev} />
+            ))}
+          </div>
+        </>
+      )}
+
+      {!loading && !error && (totalPages > 1 || page > 1) && (
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/70 pt-6">
+          <p className="text-sm text-muted-foreground tabular-nums">
             Page {pagination?.page ?? page} of {totalPages}
-            {pagination ? ` · ${pagination.totalItems} total` : ""}
           </p>
           <div className="flex items-center gap-2">
             <Button
@@ -250,5 +270,19 @@ export default function EventsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function EventsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-10">
+          <EventGridSkeleton count={6} />
+        </div>
+      }
+    >
+      <EventsDiscoveryContent />
+    </Suspense>
   );
 }

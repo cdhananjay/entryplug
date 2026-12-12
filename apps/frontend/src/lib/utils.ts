@@ -1,8 +1,26 @@
 export { cn } from "cn";
 
-export function formatPrice(value: string) {
+export function formatPrice(value: string | number): string {
   const numericPrice = Number(value);
-  return Number.isFinite(numericPrice) ? `$${numericPrice.toFixed(2)}` : value;
+  if (!Number.isFinite(numericPrice)) return String(value);
+  if (numericPrice === 0) return "Free";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: numericPrice % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(numericPrice);
+}
+
+export function formatCurrencyExact(value: string | number): string {
+  const numericPrice = Number(value);
+  if (!Number.isFinite(numericPrice)) return String(value);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(numericPrice);
 }
 
 /** Returns remaining (`totalAvailable`) and total (`totalAvailable + totalSold`) ticket counts. */
@@ -51,13 +69,61 @@ export function formatDateTime(value: string): string {
 
   return new Intl.DateTimeFormat(undefined, {
     year: "numeric",
-    month: "long",
+    month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
     timeZone: getUserTimeZone(),
-    timeZoneName: "short",
   }).format(date);
+}
+
+/** Formats a compact date badge (e.g., "SAT, DEC 14") and time (e.g., "7:30 PM"). */
+export function formatEventDateParts(value: string): {
+  monthShort: string;
+  dayNum: string;
+  weekdayShort: string;
+  time: string;
+  fullDate: string;
+} {
+  const date = parseUtcDate(value);
+  if (!date) {
+    return {
+      monthShort: "TBD",
+      dayNum: "--",
+      weekdayShort: "",
+      time: "",
+      fullDate: value,
+    };
+  }
+  const tz = getUserTimeZone();
+  return {
+    monthShort: new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      timeZone: tz,
+    })
+      .format(date)
+      .toUpperCase(),
+    dayNum: new Intl.DateTimeFormat(undefined, {
+      day: "2-digit",
+      timeZone: tz,
+    }).format(date),
+    weekdayShort: new Intl.DateTimeFormat(undefined, {
+      weekday: "short",
+      timeZone: tz,
+    }).format(date),
+    time: new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: tz,
+    }).format(date),
+    fullDate: new Intl.DateTimeFormat(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      timeZone: tz,
+    }).format(date),
+  };
 }
 
 /** Converts an API timestamp into a local YYYY-MM-DDTHH:mm value for datetime-local inputs. */

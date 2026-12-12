@@ -1,29 +1,15 @@
 "use client";
 
-import {
-  Calendar,
-  Check,
-  Copy,
-  Download,
-  MapPin,
-  QrCode,
-  RefreshCw,
-  Ticket as TicketIcon,
-  X,
-} from "lucide-react";
+import { RefreshCw, Search, Ticket as TicketIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { QRCodeCanvas } from "qrcode.react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { TicketGridSkeleton } from "@/components/shared/page-skeleton";
+import { DigitalTicketCard } from "@/components/tickets/digital-ticket-card";
+import { TicketQrDialog } from "@/components/tickets/ticket-qr-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   type Event,
   eventsApi,
@@ -32,14 +18,10 @@ import {
   ticketsApi,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { cn, formatDateTime, formatPrice, parseUtcDate } from "@/lib/utils";
+import { cn, parseUtcDate } from "@/lib/utils";
 
 type TicketFilter = "all" | "valid" | "used";
 
-/**
- * Resolves event metadata for a list of tickets using each ticket's embedded
- * ticket type relation (`ticket.type.eventId`) and `GET /api/events/id/:id`.
- */
 async function resolveEventsForTickets(
   tickets: Ticket[],
 ): Promise<Record<string, Event>> {
@@ -50,9 +32,7 @@ async function resolveEventsForTickets(
         .filter((id): id is string => Boolean(id)),
     ),
   );
-  if (uniqueEventIds.length === 0) {
-    return {};
-  }
+  if (uniqueEventIds.length === 0) return {};
 
   const results = await Promise.allSettled(
     uniqueEventIds.map((eventId) => eventsApi.get(eventId)),
@@ -78,9 +58,8 @@ export default function MyTicketsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<TicketFilter>("all");
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [qrTicket, setQrTicket] = useState<Ticket | null>(null);
-  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const loadTickets = useCallback(async () => {
     setLoading(true);
@@ -100,7 +79,6 @@ export default function MyTicketsPage() {
         const resolved = await resolveEventsForTickets(sorted);
         setEventsById(resolved);
       } catch {
-        // Keep base ticket info visible even if event enrichment fails.
         setEventsById({});
       }
     } catch (err) {
@@ -113,17 +91,14 @@ export default function MyTicketsPage() {
   useEffect(() => {
     if (isSessionLoading) return;
     if (!session) {
-      router.replace("/login");
+      router.replace("/login?redirect=/tickets");
       return;
     }
     loadTickets();
   }, [isSessionLoading, session, router, loadTickets]);
 
   const counts = useMemo(() => {
-    let used = 0;
-    for (const t of tickets) {
-      if (t.isUsed) used += 1;
-    }
+    const used = tickets.filter((t) => t.isUsed).length;
     return {
       all: tickets.length,
       valid: tickets.length - used,
@@ -132,70 +107,52 @@ export default function MyTicketsPage() {
   }, [tickets]);
 
   const filteredTickets = useMemo(() => {
-    if (filter === "valid") return tickets.filter((t) => !t.isUsed);
-    if (filter === "used") return tickets.filter((t) => t.isUsed);
-    return tickets;
-  }, [tickets, filter]);
-
-  useEffect(() => {
-    if (!qrTicket) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setQrTicket(null);
+    const q = query.trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (filter === "valid" && t.isUsed) return false;
+      if (filter === "used" && !t.isUsed) return false;
+      if (q) {
+        const ev = t.type?.eventId ? eventsById[t.type.eventId] : undefined;
+        const matches =
+          t.code.toLowerCase().includes(q) ||
+          (t.type?.name.toLowerCase().includes(q) ?? false) ||
+          (ev?.name.toLowerCase().includes(q) ?? false) ||
+          (ev?.venue.toLowerCase().includes(q) ?? false);
+        if (!matches) return false;
       }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [qrTicket]);
-
-  function handleDownloadQr() {
-    if (!qrTicket || !qrCanvasRef.current) return;
-    const dataUrl = qrCanvasRef.current.toDataURL("image/png");
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = `ticket-${qrTicket.code}.png`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  }
-
-  async function handleCopyCode(ticket: Ticket) {
-    try {
-      await navigator.clipboard.writeText(ticket.code);
-      setCopiedId(ticket.id);
-      window.setTimeout(() => {
-        setCopiedId((current) => (current === ticket.id ? null : current));
-      }, 2000);
-    } catch {
-      // Clipboard may be unavailable in non-secure contexts; ignore silently.
-    }
-  }
+      return true;
+    });
+  }, [tickets, filter, query, eventsById]);
 
   if (isSessionLoading || (!session && !error)) {
     return (
-      <div className="mx-auto max-w-5xl px-6 py-12 text-center text-muted-foreground">
-        Loading...
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-10">
+        <TicketGridSkeleton count={4} />
       </div>
     );
   }
 
   const totalPages = Math.max(1, pagination?.totalPages ?? 1);
-  const qrTicketType = qrTicket?.type ?? undefined;
-  const qrEvent = qrTicketType?.eventId
-    ? eventsById[qrTicketType.eventId]
+  const qrEvent = qrTicket?.type?.eventId
+    ? eventsById[qrTicket.type.eventId]
     : undefined;
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">My Tickets</h1>
+    <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-8 sm:py-10 pb-24 md:pb-12 space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-3xl font-bold tracking-tight">
+            My Tickets
+          </h1>
           <p className="text-sm text-muted-foreground">
-            {session?.user?.email
-              ? `Tickets owned by ${session.user.email}`
-              : "All tickets owned by your account"}
+            Digital passes for{" "}
+            <span className="font-medium text-foreground">
+              {session?.user?.email}
+            </span>
           </p>
         </div>
+
         <div className="flex items-center gap-2">
           <Button
             type="button"
@@ -204,9 +161,7 @@ export default function MyTicketsPage() {
             onClick={loadTickets}
             disabled={loading}
           >
-            <RefreshCw
-              className={cn("h-4 w-4 mr-2", loading && "animate-spin")}
-            />
+            <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
             Refresh
           </Button>
           <Link href="/events">
@@ -215,193 +170,101 @@ export default function MyTicketsPage() {
         </div>
       </div>
 
-      {error && (
-        <div className="mb-6 rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive flex items-center justify-between gap-4">
-          <span>{error}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={loadTickets}
-          >
-            Try again
-          </Button>
-        </div>
-      )}
+      {/* Filters */}
+      {!loading && !error && tickets.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: "all", label: `All (${counts.all})` },
+                { key: "valid", label: `Valid (${counts.valid})` },
+                { key: "used", label: `Checked In (${counts.used})` },
+              ] as const
+            ).map((tab) => (
+              <Button
+                key={tab.key}
+                type="button"
+                size="sm"
+                variant={filter === tab.key ? "default" : "outline"}
+                onClick={() => setFilter(tab.key)}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
 
-      {!loading && tickets.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 mb-6">
-          {(
-            [
-              { key: "all", label: `All (${counts.all})` },
-              { key: "valid", label: `Valid (${counts.valid})` },
-              { key: "used", label: `Used (${counts.used})` },
-            ] as const
-          ).map((tab) => (
-            <Button
-              key={tab.key}
-              type="button"
-              size="sm"
-              variant={filter === tab.key ? "default" : "outline"}
-              onClick={() => setFilter(tab.key)}
-            >
-              {tab.label}
-            </Button>
-          ))}
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search passes or code..."
+              aria-label="Search passes or ticket code"
+              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
         </div>
       )}
 
       {loading ? (
-        <div className="py-12 text-center text-muted-foreground">
-          Loading your tickets...
-        </div>
+        <TicketGridSkeleton count={4} />
+      ) : error ? (
+        <ErrorState
+          title="Couldn't load your tickets"
+          message={error}
+          onRetry={loadTickets}
+        />
       ) : tickets.length === 0 && page === 1 ? (
-        <Card className="text-center py-8">
-          <CardHeader>
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-              <TicketIcon className="h-6 w-6 text-muted-foreground" />
-            </div>
-            <CardTitle className="text-xl">No tickets yet</CardTitle>
-            <CardDescription>
-              You haven&apos;t purchased any tickets yet. Explore upcoming
-              events to book your spot.
-            </CardDescription>
-          </CardHeader>
-          <CardFooter className="justify-center">
+        <EmptyState
+          icon={TicketIcon}
+          title="Your pass wallet is empty"
+          description="Once you purchase a ticket, your scannable QR pass will appear right here."
+          action={
             <Link href="/events">
-              <Button>Explore events</Button>
+              <Button>Explore upcoming events</Button>
             </Link>
-          </CardFooter>
-        </Card>
+          }
+        />
       ) : filteredTickets.length === 0 ? (
-        <div className="rounded-lg border border-border py-10 text-center text-sm text-muted-foreground">
-          No {filter} tickets found.
-        </div>
+        <EmptyState
+          icon={TicketIcon}
+          title="No matching passes"
+          description="No tickets match your current filter or search term."
+          action={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setFilter("all");
+                setQuery("");
+              }}
+            >
+              Reset filters
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2">
           {filteredTickets.map((ticket) => {
-            const ticketType = ticket.type ?? undefined;
-            const event = ticketType?.eventId
-              ? eventsById[ticketType.eventId]
+            const event = ticket.type?.eventId
+              ? eventsById[ticket.type.eventId]
               : undefined;
-            const isCopied = copiedId === ticket.id;
-
             return (
-              <Card key={ticket.id} className="flex flex-col h-full">
-                <CardHeader className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <CardTitle className="text-lg leading-snug">
-                      {event ? (
-                        <Link
-                          href={`/events/${event.slug}`}
-                          className="hover:underline"
-                        >
-                          {event.name}
-                        </Link>
-                      ) : (
-                        "Event Ticket"
-                      )}
-                    </CardTitle>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium",
-                        ticket.isUsed
-                          ? "bg-muted text-muted-foreground"
-                          : "bg-primary/15 text-primary",
-                      )}
-                    >
-                      {ticket.isUsed ? "Used" : "Valid"}
-                    </span>
-                  </div>
-                  {event && (
-                    <CardDescription className="space-y-1">
-                      <span className="flex items-center gap-1.5">
-                        <Calendar className="h-3.5 w-3.5 shrink-0" />
-                        <span>{formatDateTime(event.dateTime)}</span>
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 shrink-0" />
-                        <span>{event.venue}</span>
-                      </span>
-                    </CardDescription>
-                  )}
-                </CardHeader>
-
-                <CardContent className="space-y-3 flex-1 text-sm">
-                  {ticketType && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{ticketType.name}</span>
-                      <span className="text-muted-foreground">
-                        {formatPrice(ticketType.price)}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="rounded-md border border-border bg-muted/40 p-3 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">
-                        Ticket code
-                      </p>
-                      <p className="font-mono text-base font-semibold tracking-wider">
-                        {ticket.code}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleCopyCode(ticket)}
-                      aria-label={`Copy ticket code ${ticket.code}`}
-                    >
-                      {isCopied ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 mr-1" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5 mr-1" />
-                          Copy
-                        </>
-                      )}
-                    </Button>
-                  </div>
-
-                  <div className="space-y-1 text-xs text-muted-foreground">
-                    <p>Purchased: {formatDateTime(ticket.createdAt)}</p>
-                    {ticket.isUsed && ticket.usedAt && (
-                      <p>Checked in: {formatDateTime(ticket.usedAt)}</p>
-                    )}
-                  </div>
-                </CardContent>
-
-                <CardFooter className="gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setQrTicket(ticket)}
-                  >
-                    <QrCode className="h-4 w-4 mr-1.5" />
-                    View QR code
-                  </Button>
-                  {event && (
-                    <Link href={`/events/${event.slug}`} className="flex-1">
-                      <Button variant="outline" size="sm" className="w-full">
-                        View event
-                      </Button>
-                    </Link>
-                  )}
-                </CardFooter>
-              </Card>
+              <DigitalTicketCard
+                key={ticket.id}
+                ticket={ticket}
+                event={event}
+                holderName={session?.user?.name ?? session?.user?.email}
+                onOpenQr={setQrTicket}
+              />
             );
           })}
         </div>
       )}
 
-      {pagination && (pagination.totalPages > 1 || page > 1) && (
-        <div className="mt-6 flex items-center justify-between gap-4">
-          <p className="text-sm text-muted-foreground">
+      {!loading && pagination && (pagination.totalPages > 1 || page > 1) && (
+        <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-6">
+          <p className="text-sm text-muted-foreground tabular-nums">
             Page {pagination.page} of {totalPages} · {pagination.totalItems}{" "}
             total
           </p>
@@ -410,7 +273,7 @@ export default function MyTicketsPage() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={page <= 1 || loading}
+              disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               Previous
@@ -419,7 +282,7 @@ export default function MyTicketsPage() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={page >= totalPages || loading}
+              disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
             >
               Next
@@ -428,83 +291,12 @@ export default function MyTicketsPage() {
         </div>
       )}
 
-      {qrTicket && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="qr-dialog-title"
-        >
-          <button
-            type="button"
-            aria-label="Close QR code dialog"
-            className="fixed inset-0 bg-black/50"
-            onClick={() => setQrTicket(null)}
-          />
-          <Card className="relative z-10 w-full max-w-sm">
-            <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
-              <div className="space-y-1">
-                <CardTitle id="qr-dialog-title" className="text-lg">
-                  {qrEvent?.name ?? "Ticket QR Code"}
-                </CardTitle>
-                <CardDescription>
-                  {qrTicketType?.name
-                    ? `${qrTicketType.name} · Present this QR code at entry`
-                    : "Present this QR code at entry"}
-                </CardDescription>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 shrink-0"
-                onClick={() => setQrTicket(null)}
-                aria-label="Close QR code dialog"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </CardHeader>
-
-            <CardContent className="flex flex-col items-center gap-4">
-              <div className="rounded-lg border border-border bg-white p-3">
-                <QRCodeCanvas
-                  ref={qrCanvasRef}
-                  value={qrTicket.code}
-                  size={220}
-                  marginSize={4}
-                  level="M"
-                  bgColor="#ffffff"
-                  fgColor="#000000"
-                />
-              </div>
-              <div className="text-center space-y-1">
-                <p className="text-xs text-muted-foreground">Ticket code</p>
-                <p className="font-mono text-lg font-semibold tracking-wider">
-                  {qrTicket.code}
-                </p>
-              </div>
-            </CardContent>
-
-            <CardFooter className="gap-2">
-              <Button
-                type="button"
-                className="flex-1"
-                onClick={handleDownloadQr}
-              >
-                <Download className="h-4 w-4 mr-1.5" />
-                Download QR code
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setQrTicket(null)}
-              >
-                Close
-              </Button>
-            </CardFooter>
-          </Card>
-        </div>
-      )}
+      <TicketQrDialog
+        ticket={qrTicket}
+        event={qrEvent}
+        holderName={session?.user?.name ?? session?.user?.email}
+        onClose={() => setQrTicket(null)}
+      />
     </div>
   );
 }
