@@ -107,9 +107,6 @@ export const createTicket: ValidatedAuthRequestHandler<
 		.json(new ApiResponse(StatusCodes.CREATED, createdTicket));
 };
 
-// ==================================================================
-// doesn't check if ticket belongs to given eventId
-// ==================================================================
 export const validateTicket: ValidatedAuthRequestHandler<
 	typeof validateTicketSchema
 > = async (req, res) => {
@@ -129,10 +126,22 @@ export const validateTicket: ValidatedAuthRequestHandler<
 					"Unauthorized to validate tickets for event with given event id. Or event not found.",
 				),
 			);
-	const [requestedTicket] = await db
-		.select()
-		.from(ticket)
-		.where(eq(ticket.code, ticketCode));
+	const data = await db.query.ticketType.findFirst({
+		where: {
+			eventId: eventId,
+			tickets: {
+				code: ticketCode,
+			},
+		},
+		with: {
+			tickets: {
+				where: {
+					code: ticketCode,
+				},
+			},
+		},
+	});
+	const requestedTicket = data?.tickets[0];
 	if (!requestedTicket)
 		return res
 			.status(StatusCodes.NOT_FOUND)
