@@ -4,17 +4,12 @@ import type {
   SortOption,
 } from "@/components/events/event-filters";
 import type { Event } from "@/lib/api";
-import {
-  type EventCategory,
-  getEventPriceSummary,
-  inferEventCategory,
-} from "@/lib/event-visuals";
+import { getEventPriceSummary } from "@/lib/event-visuals";
 import { parseUtcDate } from "@/lib/utils";
 
 type FilterCriteria = {
   search: string;
   location: string;
-  category: "all" | EventCategory;
   dateFilter: DateFilter;
   priceFilter: PriceFilter;
   sortBy: SortOption;
@@ -22,14 +17,7 @@ type FilterCriteria = {
 
 export function filterAndSortEvents(
   events: Event[],
-  {
-    search,
-    location,
-    category,
-    dateFilter,
-    priceFilter,
-    sortBy,
-  }: FilterCriteria,
+  { search, location, dateFilter, priceFilter, sortBy }: FilterCriteria,
 ): Event[] {
   const q = search.trim().toLowerCase();
   const loc = location.trim().toLowerCase();
@@ -43,10 +31,6 @@ export function filterAndSortEvents(
     }
 
     if (loc && !ev.venue.toLowerCase().includes(loc)) {
-      return false;
-    }
-
-    if (category !== "all" && inferEventCategory(ev) !== category) {
       return false;
     }
 

@@ -1,31 +1,17 @@
 "use client";
 
-import { MapPin, Search, SlidersHorizontal, X } from "lucide-react";
+import { MapPin, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { EventCategory } from "@/lib/event-visuals";
-import { cn } from "@/lib/utils";
 
 export type DateFilter = "all" | "today" | "week" | "month";
 export type PriceFilter = "all" | "free" | "under25" | "25to100" | "over100";
 export type SortOption = "soonest" | "price_asc" | "price_desc" | "name";
-
-const CATEGORIES: Array<"all" | EventCategory> = [
-  "all",
-  "Music & Nightlife",
-  "Tech & Conferences",
-  "Workshops",
-  "Arts & Culture",
-  "Sports & Wellness",
-  "Community",
-];
 
 type EventFiltersProps = {
   search: string;
   onSearchChange: (value: string) => void;
   location: string;
   onLocationChange: (value: string) => void;
-  category: "all" | EventCategory;
-  onCategoryChange: (value: "all" | EventCategory) => void;
   dateFilter: DateFilter;
   onDateFilterChange: (value: DateFilter) => void;
   priceFilter: PriceFilter;
@@ -41,8 +27,6 @@ export function EventFilters({
   onSearchChange,
   location,
   onLocationChange,
-  category,
-  onCategoryChange,
   dateFilter,
   onDateFilterChange,
   priceFilter,
@@ -130,37 +114,8 @@ export function EventFilters({
         </div>
       </div>
 
-      {/* Category Chips */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <fieldset
-          className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar border-0 p-0 m-0"
-          aria-label="Event categories"
-        >
-          <span className="inline-flex items-center gap-1 pr-1 text-xs font-medium text-muted-foreground shrink-0">
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Category:
-          </span>
-          {CATEGORIES.map((cat) => {
-            const active = category === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => onCategoryChange(cat)}
-                className={cn(
-                  "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                  active
-                    ? "bg-primary text-primary-foreground shadow-2xs"
-                    : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-                )}
-              >
-                {cat === "all" ? "All events" : cat}
-              </button>
-            );
-          })}
-        </fieldset>
-
-        {hasActiveFilters && (
+      {hasActiveFilters && (
+        <div className="flex justify-end">
           <Button
             type="button"
             variant="ghost"
@@ -171,8 +126,8 @@ export function EventFilters({
             <X className="h-3.5 w-3.5" />
             Clear filters
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

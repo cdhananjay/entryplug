@@ -16,7 +16,6 @@ import { EventGridSkeleton } from "@/components/shared/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { type Event, eventsApi, type Pagination } from "@/lib/api";
 import { filterAndSortEvents } from "@/lib/event-filtering";
-import type { EventCategory } from "@/lib/event-visuals";
 
 function EventsDiscoveryContent() {
   const searchParams = useSearchParams();
@@ -30,7 +29,6 @@ function EventsDiscoveryContent() {
 
   const [search, setSearch] = useState(initialQuery);
   const [location, setLocation] = useState("");
-  const [category, setCategory] = useState<"all" | EventCategory>("all");
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("soonest");
@@ -62,18 +60,16 @@ function EventsDiscoveryContent() {
       filterAndSortEvents(events, {
         search,
         location,
-        category,
         dateFilter,
         priceFilter,
         sortBy,
       }),
-    [events, search, location, category, dateFilter, priceFilter, sortBy],
+    [events, search, location, dateFilter, priceFilter, sortBy],
   );
 
   const hasActiveFilters = Boolean(
     search.trim() ||
       location.trim() ||
-      category !== "all" ||
       dateFilter !== "all" ||
       priceFilter !== "all" ||
       sortBy !== "soonest",
@@ -82,7 +78,6 @@ function EventsDiscoveryContent() {
   function resetFilters() {
     setSearch("");
     setLocation("");
-    setCategory("all");
     setDateFilter("all");
     setPriceFilter("all");
     setSortBy("soonest");
@@ -119,8 +114,6 @@ function EventsDiscoveryContent() {
         onSearchChange={setSearch}
         location={location}
         onLocationChange={setLocation}
-        category={category}
-        onCategoryChange={setCategory}
         dateFilter={dateFilter}
         onDateFilterChange={setDateFilter}
         priceFilter={priceFilter}
@@ -149,7 +142,7 @@ function EventsDiscoveryContent() {
           }
           description={
             hasActiveFilters
-              ? "Try broadening your search, category, or price range."
+              ? "Try broadening your search, date, or price range."
               : "Check back soon for newly published events."
           }
           action={
