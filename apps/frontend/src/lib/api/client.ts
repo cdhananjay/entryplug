@@ -1,5 +1,6 @@
 import {
   ApiClientError,
+  type ApiFieldError,
   type ApiResponse,
   type ListQuery,
   type PaginatedApiResponse,
@@ -8,31 +9,30 @@ import {
 
 export const BASE_URL = "";
 
-/** Formats backend Zod validation arrays into readable user-facing text. */
-function formatErrorMessage(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("[")) return trimmed;
-  try {
-    const parsed = JSON.parse(trimmed) as Array<{
-      field?: string;
-      message?: string;
-    }>;
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed
-        .map((issue) => {
-          const cleanField = issue.field
-            ?.replace(/^(body|query|params)\./, "")
-            .trim();
-          return cleanField
-            ? `${cleanField}: ${issue.message ?? "Invalid value"}`
-            : (issue.message ?? "Invalid value");
-        })
-        .join(" · ");
-    }
-  } catch {
-    // Fall back to raw message.
+function parseFieldErrors(value: unknown): ApiFieldError[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (item): item is ApiFieldError =>
+      typeof item === "object" &&
+      item !== null &&
+      typeof (item as ApiFieldError).field === "string" &&
+      typeof (item as ApiFieldError).message === "string",
+  );
+}
+
+/** Formats backend structured field errors into readable user-facing text. */
+function formatErrorMessage(raw: string, errors: ApiFieldError[]): string {
+  if (errors.length > 0) {
+    return errors
+      .map((issue) => {
+        const cleanField = issue.field
+          .replace(/^(body|query|params)\./, "")
+          .trim();
+        return cleanField ? `${cleanField}: ${issue.message}` : issue.message;
+      })
+      .join(" · ");
   }
-  return trimmed;
+  return raw.trim();
 }
 
 async function requestRaw<T>(
@@ -57,20 +57,24 @@ async function requestRaw<T>(
   if (!res.ok) {
     let message = res.statusText || `Request failed (${res.status})`;
     let statusCode = res.status;
+    let errors: ApiFieldError[] = [];
     if (text) {
       try {
         const body = JSON.parse(text);
         if (typeof body?.statusCode === "number") {
           statusCode = body.statusCode;
         }
+        errors = parseFieldErrors(body?.errors);
         if (body?.message) {
-          message = formatErrorMessage(String(body.message));
+          message = formatErrorMessage(String(body.message), errors);
+        } else if (errors.length > 0) {
+          message = formatErrorMessage(message, errors);
         }
       } catch {
         // ignore parse error
       }
     }
-    throw new ApiClientError(statusCode, message);
+    throw new ApiClientError(statusCode, message, errors);
   }
 
   if (!text) {
@@ -79,18 +83,26 @@ async function requestRaw<T>(
 
   const body = JSON.parse(text) as
     | T
-    | { success?: boolean; statusCode?: number; message?: string };
+    | {
+        success?: boolean;
+        statusCode?: number;
+        message?: string;
+        errors?: unknown;
+      };
   if (
     body &&
     typeof body === "object" &&
     "success" in body &&
     body.success === false
   ) {
+    const errors = parseFieldErrors(body.errors);
     throw new ApiClientError(
       typeof body.statusCode === "number" ? body.statusCode : res.status,
-      typeof body.message === "string"
-        ? formatErrorMessage(body.message)
-        : "Request failed",
+      formatErrorMessage(
+        typeof body.message === "string" ? body.message : "Request failed",
+        errors,
+      ),
+      errors,
     );
   }
 

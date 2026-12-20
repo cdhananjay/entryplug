@@ -153,7 +153,6 @@ export function EventWizard() {
             name: tier.name.trim(),
             price: Number(tier.price),
             totalAvailable: Number(tier.totalAvailable),
-            totalSold: 0,
           });
         } catch {
           failedTiers += 1;

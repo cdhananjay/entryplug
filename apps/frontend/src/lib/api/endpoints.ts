@@ -95,7 +95,6 @@ export const ticketTypesApi = {
         name: body.name,
         price: Number(body.price),
         totalAvailable: body.totalAvailable,
-        totalSold: body.totalSold ?? 0,
       }),
     }),
   update: (id: string, body: UpdateTicketTypeInput) =>

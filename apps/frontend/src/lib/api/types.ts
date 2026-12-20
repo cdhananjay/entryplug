@@ -26,13 +26,24 @@ export type ListQuery = {
   offset?: number;
 };
 
+export type ApiFieldError = {
+  field: string;
+  message: string;
+};
+
 export class ApiClientError extends Error {
   statusCode: number;
+  errors: ApiFieldError[];
 
-  constructor(statusCode: number, message: string) {
+  constructor(
+    statusCode: number,
+    message: string,
+    errors: ApiFieldError[] = [],
+  ) {
     super(message);
     this.name = "ApiClientError";
     this.statusCode = statusCode;
+    this.errors = errors;
   }
 }
 
@@ -98,7 +109,6 @@ export type CreateTicketTypeInput = {
   name: string;
   price: string | number;
   totalAvailable: number;
-  totalSold?: number;
 };
 
 export type UpdateTicketTypeInput = {

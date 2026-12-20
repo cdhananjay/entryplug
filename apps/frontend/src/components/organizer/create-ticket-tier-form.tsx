@@ -49,7 +49,6 @@ export function CreateTicketTierForm({
         name: trimmedName,
         price: parsedPrice,
         totalAvailable: parsedQty,
-        totalSold: 0,
       });
       setName("");
       setPrice("");
