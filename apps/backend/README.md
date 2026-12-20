@@ -33,13 +33,13 @@ bun run format       # Format with Biome
 
 ## Architecture & Conventions
 
-- **Global Middleware** (`src/app.ts`): `trust proxy` (`1`), `morgan` logging (`"combined"` when `NODE_ENV === "production"`, otherwise `"dev"`), CORS (`FRONTEND_URL`, credentials enabled), `shutdownCheck` (`503` during `SIGINT`/`SIGTERM` graceful shutdown), `requestTimeout` (`408` after `30s`), and `rateLimit` (`100` req/min on `/api/events`, `/api/tickets`, and `/api/ticket-types`).
-- **Validation**: Request `params`, `query`, and `body` are validated with Zod (`src/schemas/`). Invalid requests return `400` with serialized field errors in `message`.
-- **Pagination**: List endpoints accept `?page=1&offset=0` (`page >= 1`, `0 <= offset <= 10`) with a fixed `pageSize` of `10`.
+- **Global Middleware** (`src/app.ts`): `trust proxy` (`1`), `morgan` logging (`"combined"` when `NODE_ENV === "production"`, otherwise `"dev"`), CORS (`FRONTEND_URL`, credentials enabled), `shutdownCheck` (`503` during `SIGINT`/`SIGTERM` graceful shutdown), `requestTimeout` (`408` after `30s`, sets `req.abortSignal` on timeout or client disconnect), and `rateLimit` (`100` req/min on `/api/events`, `/api/tickets`, and `/api/ticket-types`).
+- **Validation**: Request `params`, `query`, and `body` are validated with Zod (`src/schemas/`). Invalid requests return `400` with `message: "Invalid request."` and field errors in `errors`.
+- **Pagination**: List endpoints accept `?page=1&offset=0` (`page >= 1`, `0 <= offset <= 9`) with a fixed `pageSize` of `10`.
 - **Response Envelopes**:
   - Success (`ApiResponse`): `{ "success": true, "statusCode": 200, "data": ... }`
   - Paginated (`PaginatedApiResponse`): `{ "success": true, "statusCode": 200, "pagination": { "page", "offset", "pageSize", "totalPages", "totalItems" }, "data": [...] }`
-  - Error (`ApiError`): `{ "success": false, "statusCode": 4xx|5xx, "message": "..." }`
+  - Error (`ApiError`): `{ "success": false, "statusCode": 4xx|5xx, "message": "...", "errors": [{ "field", "message" }] }` (`errors` defaults to `[]`)
 
 ---
 
@@ -107,32 +107,32 @@ All health endpoints disable caching via `noCache`.
 
 ### Events (`/api/events`)
 
-| Method   | Path                     | Auth   | Params / Query / Body                          | Description & Responses                                                                          |
-| -------- | ------------------------ | ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `GET`    | `/api/events`            | Public | Query: `page` (`>=1`), `offset` (`0..10`)      | Paginated list of all events with `ticketTypes` (`200`)                                          |
-| `GET`    | `/api/events/id/:id`     | Public | Params: `id` (uuid)                            | Get event with `ticketTypes` (`200`, `404`)                                                      |
-| `GET`    | `/api/events/slug/:slug` | Public | Params: `slug` (string)                        | Get event by slug with `ticketTypes` (`200`, `404`)                                              |
-| `GET`    | `/api/events/admin`      | User   | Query: `page`, `offset`                        | Paginated events owned by current user with `admin`, `staff`, `ticketTypes` (`200`)              |
-| `GET`    | `/api/events/staff`      | User   | Query: `page`, `offset`                        | Paginated events staffed by current user with `admin`, `ticketTypes` (`200`)                     |
-| `POST`   | `/api/events`            | User   | Body: `{ name, venue, dateTime, salesEndDay }` | Create event owned by current user with auto-generated `slug` (`201`, `400` if date checks fail) |
-| `POST`   | `/api/events/staff`      | Owner  | Query: `eventId` (string), `staffId` (string)  | Assign user as event staff (`201` created, `204` already assigned, `401` if not owner/missing)   |
-| `PUT`    | `/api/events/:id`        | Owner  | Params: `id` (uuid); Body: `{ name, venue }`   | Update event `name` and `venue` (`200`, `401`)                                                   |
-| `DELETE` | `/api/events/:id`        | Owner  | Params: `id` (uuid)                            | Delete owned event (`204`)                                                                       |
+| Method   | Path                     | Auth   | Params / Query / Body                           | Description & Responses                                                                                             |
+| -------- | ------------------------ | ------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/events`            | Public | Query: `page` (`>=1`), `offset` (`0..9`)        | Paginated list of all events with `ticketTypes` (`200`)                                                             |
+| `GET`    | `/api/events/id/:id`     | Public | Params: `id` (uuid)                             | Get event with `ticketTypes` (`200`, `404`)                                                                         |
+| `GET`    | `/api/events/slug/:slug` | Public | Params: `slug` (string)                         | Get event by slug with `ticketTypes` (`200`, `404`)                                                                 |
+| `GET`    | `/api/events/admin`      | User   | Query: `page`, `offset`                         | Paginated events owned by current user with `admin`, `staff`, `ticketTypes` (`200`)                                 |
+| `GET`    | `/api/events/staff`      | User   | Query: `page`, `offset`                         | Paginated events staffed by current user with `admin`, `ticketTypes` (`200`)                                        |
+| `POST`   | `/api/events`            | User   | Body: `{ name, venue, dateTime, salesEndDay }`  | Create event owned by current user with auto-generated `slug` (`201`, `400` if date checks fail)                    |
+| `POST`   | `/api/events/staff`      | Owner  | Query: `eventId` (uuid), `staffId` (min 1 char) | Assign user as event staff (`201` created, `204` already assigned, `403` not owner, `404` event/staff user missing) |
+| `PUT`    | `/api/events/:id`        | Owner  | Params: `id` (uuid); Body: `{ name, venue }`    | Update event `name` and `venue` (`200`, `403` not owner, `404` not found)                                           |
+| `DELETE` | `/api/events/:id`        | Owner  | Params: `id` (uuid)                             | Delete owned event (`204`, `403` not owner, `404` not found, `409` if event has issued tickets)                     |
 
 ### Ticket Types (`/api/ticket-types`)
 
-| Method | Path                    | Auth  | Params / Body                                                                                   | Description & Responses                                                 |
-| ------ | ----------------------- | ----- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `POST` | `/api/ticket-types`     | Owner | Body: `{ id (event uuid), name, price (>0), totalAvailable (>=0), totalSold (>=0, default 0) }` | Create ticket type for an owned event (`201`, `401`)                    |
-| `PUT`  | `/api/ticket-types/:id` | Owner | Params: `id` (ticket type uuid); Body: `{ name, price (>0) }`                                   | Update ticket type `name` and `price` for an owned event (`200`, `401`) |
+| Method | Path                    | Auth  | Params / Body                                                       | Description & Responses                                                               |
+| ------ | ----------------------- | ----- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `POST` | `/api/ticket-types`     | Owner | Body: `{ id (event uuid), name, price (>0), totalAvailable (>=0) }` | Create ticket type for an owned event (`201`, `403` not owner, `404` event not found) |
+| `PUT`  | `/api/ticket-types/:id` | Owner | Params: `id` (ticket type uuid); Body: `{ name, price (>0) }`       | Update ticket type `name` and `price` for an owned event (`200`, `403`, `404`)        |
 
 ### Tickets (`/api/tickets`)
 
-| Method  | Path               | Auth  | Params / Query / Body                                   | Description & Responses                                                                                                                                        |
-| ------- | ------------------ | ----- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/api/tickets`     | User  | Query: `page`, `offset`                                 | Paginated tickets owned by current user with `type` (`200`)                                                                                                    |
-| `POST`  | `/api/tickets/:id` | User  | Params: `id` (ticket type uuid)                         | Issue ticket with 10-char `nanoid` `code`, decrement `totalAvailable`, increment `totalSold` (`201`, `404` if missing/sold out, `502` if `salesEndDay` passed) |
-| `PATCH` | `/api/tickets`     | Staff | Body: `{ eventId (uuid), ticketCode (10-char string) }` | Mark ticket as used (`isUsed: true`, `usedAt`) if requester is staff for `eventId` (`200`, `401` unauthorized, `404` not found, `400` already used)            |
+| Method  | Path               | Auth          | Params / Query / Body                                   | Description & Responses                                                                                                                                                                            |
+| ------- | ------------------ | ------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/api/tickets`     | User          | Query: `page`, `offset`                                 | Paginated tickets owned by current user with `type` (`200`)                                                                                                                                        |
+| `POST`  | `/api/tickets/:id` | User          | Params: `id` (ticket type uuid)                         | Issue ticket with 10-char `nanoid` `code` in a transaction, decrement `totalAvailable`, increment `totalSold` (`201`, `400` if `salesEndDay` passed, `404` missing, `408` timeout, `409` sold out) |
+| `PATCH` | `/api/tickets`     | Admin / Staff | Body: `{ eventId (uuid), ticketCode (10-char string) }` | Mark ticket belonging to `eventId` as used (`isUsed: true`, `usedAt`) in a transaction (`200`, `400` already used, `403` forbidden, `404` event/ticket not found, `408` timeout)                   |
 
 ---
 
