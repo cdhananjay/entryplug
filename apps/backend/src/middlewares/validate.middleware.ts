@@ -36,9 +36,12 @@ export const validate = <T extends z.ZodType>(
 				field: issue.path.join("."),
 				message: issue.message,
 			}));
+			console.error(errors);
 			return res
 				.status(StatusCodes.BAD_REQUEST)
-				.json(new ApiError(StatusCodes.BAD_REQUEST, JSON.stringify(errors)));
+				.json(
+					new ApiError(StatusCodes.BAD_REQUEST, "Invalid request.", errors),
+				);
 		}
 		res.locals.validated = result.data;
 		next();

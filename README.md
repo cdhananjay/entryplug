@@ -8,8 +8,6 @@ The frontend is hosted on Vercel @ [entryplug.vercel.app](https://entryplug.verc
 
 ## Planned (backend)
 
-- fixing some request handler logic
-- structured error response records
 - redis cache on most GET routes
 - auth providers (google, github) 
 - account verificaiton, staff invites, order confirmation, event reminders via email
