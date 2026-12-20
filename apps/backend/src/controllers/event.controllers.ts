@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { StatusCodes } from "http-status-codes";
 import { nanoid } from "nanoid";
 import slugify from "slugify";
+import { user } from "../db/auth-schema";
 import { db } from "../db/client";
 import { event, eventStaff } from "../db/event-schema";
 import type {
@@ -183,7 +184,7 @@ export const createEvent: ValidatedAuthRequestHandler<
 				),
 			);
 	}
-	const salesEndDay = body.dateTime;
+	const salesEndDay = body.salesEndDay;
 	if (salesEndDay.valueOf() < Date.now().valueOf()) {
 		return res
 			.status(StatusCodes.BAD_REQUEST)
@@ -252,10 +253,21 @@ export const addStaffToEvent: ValidatedAuthRequestHandler<
 		return res
 			.status(StatusCodes.NO_CONTENT)
 			.json(new ApiResponse(StatusCodes.NO_CONTENT));
-	await db.insert(eventStaff).values({
-		eventId: eventId,
-		staffId: staffId,
-	});
+	const [staffUser] = await db
+		.select({ id: user.id })
+		.from(user)
+		.where(eq(user.id, staffId));
+	if (!staffUser)
+		return res
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Staff user not found."));
+	await db
+		.insert(eventStaff)
+		.values({
+			eventId: eventId,
+			staffId: staffId,
+		})
+		.onConflictDoNothing();
 	return res
 		.status(StatusCodes.CREATED)
 		.json(new ApiResponse(StatusCodes.CREATED));

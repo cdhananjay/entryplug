@@ -1,8 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { StatusCodes } from "http-status-codes";
 import { nanoid } from "nanoid";
 import { db } from "../db/client";
-import { eventStaff } from "../db/event-schema";
 import { ticket, ticketType } from "../db/ticket-schema";
 import type { ValidatedAuthRequestHandler } from "../middlewares/validate.middleware";
 import type {
@@ -52,72 +51,92 @@ export const createTicket: ValidatedAuthRequestHandler<
 	typeof createTicketSchema
 > = async (req, res) => {
 	const id = res.locals.validated.params.id;
-	const requestedTicketType = await db.query.ticketType.findFirst({
-		where: {
-			id: id,
-		},
-		with: {
-			event: true,
-		},
+	const result = await db.transaction(async (tx) => {
+		const requestedTicketType = await tx.query.ticketType.findFirst({
+			where: {
+				id: id,
+			},
+			with: {
+				event: true,
+			},
+		});
+		if (!requestedTicketType) {
+			return {
+				ok: false as const,
+				status: StatusCodes.NOT_FOUND,
+				message: "Ticket type not found.",
+			};
+		}
+		const requestedEvent = requestedTicketType.event;
+		if (
+			requestedEvent &&
+			requestedEvent.salesEndDay.valueOf() < Date.now().valueOf()
+		) {
+			return {
+				ok: false as const,
+				status: StatusCodes.BAD_REQUEST,
+				message: "Sales end day has passed for the requested event.",
+			};
+		}
+		const [updatedTicketType] = await tx
+			.update(ticketType)
+			.set({
+				totalAvailable: sql`${ticketType.totalAvailable} - 1`,
+				totalSold: sql`${ticketType.totalSold} + 1`,
+			})
+			.where(and(eq(ticketType.id, id), gt(ticketType.totalAvailable, 0)))
+			.returning();
+		if (!updatedTicketType) {
+			return {
+				ok: false as const,
+				status: StatusCodes.CONFLICT,
+				message: "All tickets of this type are sold.",
+			};
+		}
+		const [createdTicket] = await tx
+			.insert(ticket)
+			.values({
+				ticketTypeId: id,
+				userId: req.user.id,
+				code: nanoid(10),
+			})
+			.returning();
+		return {
+			ok: true as const,
+			data: createdTicket,
+		};
 	});
-	if (!requestedTicketType)
+	if (!result.ok) {
 		return res
-			.status(StatusCodes.NOT_FOUND)
-			.json(new ApiError(StatusCodes.NOT_FOUND, "Ticket type not found."));
-	const requestedEvent = requestedTicketType.event;
-	if (
-		requestedEvent &&
-		requestedEvent.salesEndDay.valueOf() < Date.now().valueOf()
-	) {
-		return res
-			.status(StatusCodes.BAD_GATEWAY)
-			.json(
-				new ApiError(
-					StatusCodes.BAD_REQUEST,
-					"Sales end day has passed for the requested event.",
-				),
-			);
+			.status(result.status)
+			.json(new ApiError(result.status, result.message));
 	}
-	if (requestedTicketType.totalAvailable === 0)
-		return res
-			.status(StatusCodes.NOT_FOUND)
-			.json(
-				new ApiError(
-					StatusCodes.NOT_FOUND,
-					"All tickets of this type are sold.",
-				),
-			);
-	await db
-		.update(ticketType)
-		.set({
-			totalAvailable: requestedTicketType.totalAvailable - 1,
-			totalSold: requestedTicketType.totalSold + 1,
-		})
-		.where(eq(ticketType.id, requestedTicketType.id));
-	const [createdTicket] = await db
-		.insert(ticket)
-		.values({
-			ticketTypeId: id,
-			userId: req.user.id,
-			code: nanoid(10),
-		})
-		.returning();
 	return res
 		.status(StatusCodes.CREATED)
-		.json(new ApiResponse(StatusCodes.CREATED, createdTicket));
+		.json(new ApiResponse(StatusCodes.CREATED, result.data));
 };
 
 export const validateTicket: ValidatedAuthRequestHandler<
 	typeof validateTicketSchema
 > = async (req, res) => {
 	const { eventId, ticketCode } = res.locals.validated.body;
-	const [requestedEvent] = await db
-		.select()
-		.from(eventStaff)
-		.where(
-			and(eq(eventStaff.eventId, eventId), eq(eventStaff.staffId, req.user.id)),
-		);
-	if (!requestedEvent)
+	const requestedEvent = await db.query.event.findFirst({
+		where: {
+			id: eventId,
+		},
+		with: {
+			staff: {
+				where: {
+					id: req.user.id,
+				},
+			},
+		},
+	});
+	if (
+		!requestedEvent ||
+		(requestedEvent.adminId !== req.user.id &&
+			requestedEvent.staff.length === 0)
+	)
 		return res
 			.status(StatusCodes.UNAUTHORIZED)
 			.json(
@@ -155,12 +174,28 @@ export const validateTicket: ValidatedAuthRequestHandler<
 					`Ticket already used on ${requestedTicket.usedAt?.toString()}`,
 				),
 			);
-	await db
+	const [markedTicket] = await db
 		.update(ticket)
 		.set({
 			isUsed: true,
 			usedAt: new Date(),
 		})
-		.where(eq(ticket.id, requestedTicket.id));
+		.where(and(eq(ticket.id, requestedTicket.id), eq(ticket.isUsed, false)))
+		.returning();
+	if (!markedTicket) {
+		const latestTicket = await db.query.ticket.findFirst({
+			where: {
+				id: requestedTicket.id,
+			},
+		});
+		return res
+			.status(StatusCodes.BAD_REQUEST)
+			.json(
+				new ApiError(
+					StatusCodes.BAD_REQUEST,
+					`Ticket already used on ${latestTicket?.usedAt?.toString() ?? "a previous scan"}`,
+				),
+			);
+	}
 	return res.status(StatusCodes.OK).json(new ApiResponse(StatusCodes.OK));
 };

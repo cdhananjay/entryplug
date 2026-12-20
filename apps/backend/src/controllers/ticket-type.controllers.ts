@@ -36,7 +36,6 @@ export const createTicketType: ValidatedAuthRequestHandler<
 			name: body.name,
 			price: String(body.price),
 			totalAvailable: body.totalAvailable,
-			totalSold: body.totalSold,
 		})
 		.returning();
 	return res

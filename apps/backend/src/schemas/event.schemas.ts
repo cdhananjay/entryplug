@@ -40,8 +40,8 @@ export const createEventSchema = z.object({
 
 export const addStaffToEventSchema = z.object({
 	query: z.object({
-		eventId: z.string(),
-		staffId: z.string(),
+		eventId: z.uuid(),
+		staffId: z.string().min(1),
 	}),
 });
 

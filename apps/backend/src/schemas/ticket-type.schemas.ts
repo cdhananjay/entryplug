@@ -6,7 +6,6 @@ export const createTicketTypeSchema = z.object({
 		name: z.string().min(1),
 		price: z.coerce.number().positive(),
 		totalAvailable: z.int().nonnegative(),
-		totalSold: z.int().nonnegative().default(0),
 	}),
 });
 
