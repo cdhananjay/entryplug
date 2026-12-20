@@ -5,6 +5,7 @@ import slugify from "slugify";
 import { user } from "../db/auth-schema";
 import { db } from "../db/client";
 import { event, eventStaff } from "../db/event-schema";
+import { ticket, ticketType } from "../db/ticket-schema";
 import type {
 	ValidatedAuthRequestHandler,
 	ValidatedRequestHandler,
@@ -231,7 +232,6 @@ export const addStaffToEvent: ValidatedAuthRequestHandler<
 	const requestedEvent = await db.query.event.findFirst({
 		where: {
 			id: eventId,
-			adminId: req.user.id,
 		},
 		with: {
 			staff: true,
@@ -239,11 +239,15 @@ export const addStaffToEvent: ValidatedAuthRequestHandler<
 	});
 	if (!requestedEvent)
 		return res
-			.status(StatusCodes.UNAUTHORIZED)
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Event not found."));
+	if (requestedEvent.adminId !== req.user.id)
+		return res
+			.status(StatusCodes.FORBIDDEN)
 			.json(
 				new ApiError(
-					StatusCodes.UNAUTHORIZED,
-					"Unauthorized to add staff to this event. Or event not found.",
+					StatusCodes.FORBIDDEN,
+					"Only the event admin can add staff to this event.",
 				),
 			);
 	const [preExisting] = requestedEvent.staff.filter(
@@ -277,6 +281,24 @@ export const updateEventById: ValidatedAuthRequestHandler<
 	typeof updateEventByIdSchema
 > = async (req, res) => {
 	const { body, params } = res.locals.validated;
+	const existingEvent = await db.query.event.findFirst({
+		where: {
+			id: params.id,
+		},
+	});
+	if (!existingEvent)
+		return res
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Event not found."));
+	if (existingEvent.adminId !== req.user.id)
+		return res
+			.status(StatusCodes.FORBIDDEN)
+			.json(
+				new ApiError(
+					StatusCodes.FORBIDDEN,
+					"Only the event admin can update this event.",
+				),
+			);
 	const [updatedEvent] = await db
 		.update(event)
 		.set({
@@ -285,15 +307,6 @@ export const updateEventById: ValidatedAuthRequestHandler<
 		})
 		.where(and(eq(event.id, params.id), eq(event.adminId, req.user.id)))
 		.returning();
-	if (!updatedEvent)
-		return res
-			.status(StatusCodes.UNAUTHORIZED)
-			.json(
-				new ApiError(
-					StatusCodes.UNAUTHORIZED,
-					"Unauthorized to update the given event. Or event not found.",
-				),
-			);
 	return res
 		.status(StatusCodes.OK)
 		.json(new ApiResponse(StatusCodes.OK, updatedEvent));
@@ -302,14 +315,43 @@ export const updateEventById: ValidatedAuthRequestHandler<
 export const deleteEventById: ValidatedAuthRequestHandler<
 	typeof deleteEventByIdSchema
 > = async (req, res) => {
+	const { id } = res.locals.validated.params;
+	const existingEvent = await db.query.event.findFirst({
+		where: {
+			id: id,
+		},
+	});
+	if (!existingEvent)
+		return res
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Event not found."));
+	if (existingEvent.adminId !== req.user.id)
+		return res
+			.status(StatusCodes.FORBIDDEN)
+			.json(
+				new ApiError(
+					StatusCodes.FORBIDDEN,
+					"Only the event admin can delete this event.",
+				),
+			);
+	const [existingTicket] = await db
+		.select({ id: ticket.id })
+		.from(ticket)
+		.innerJoin(ticketType, eq(ticket.ticketTypeId, ticketType.id))
+		.where(eq(ticketType.eventId, id))
+		.limit(1);
+	if (existingTicket)
+		return res
+			.status(StatusCodes.CONFLICT)
+			.json(
+				new ApiError(
+					StatusCodes.CONFLICT,
+					"Cannot delete event with issued tickets.",
+				),
+			);
 	await db
 		.delete(event)
-		.where(
-			and(
-				eq(event.id, res.locals.validated.params.id),
-				eq(event.adminId, req.user.id),
-			),
-		);
+		.where(and(eq(event.id, id), eq(event.adminId, req.user.id)));
 	return res
 		.status(StatusCodes.NO_CONTENT)
 		.json(new ApiResponse(StatusCodes.NO_CONTENT));

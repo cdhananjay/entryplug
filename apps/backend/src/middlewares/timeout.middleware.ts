@@ -21,11 +21,15 @@ function silenceResponseWrites(res: Response) {
 }
 
 export async function requestTimeout(
-	_req: Request,
+	req: Request,
 	res: Response,
 	next: NextFunction,
 ) {
+	const controller = new AbortController();
+	req.abortSignal = controller.signal;
+
 	const timer = setTimeout(() => {
+		controller.abort(new Error("Request timeout"));
 		if (!res.headersSent && !res.writableEnded) {
 			res
 				.status(StatusCodes.REQUEST_TIMEOUT)
@@ -35,6 +39,11 @@ export async function requestTimeout(
 	}, REQUEST_TIMEOUT_MS);
 
 	res.on("finish", () => clearTimeout(timer));
-	res.on("close", () => clearTimeout(timer));
+	res.on("close", () => {
+		clearTimeout(timer);
+		if (!res.writableEnded) {
+			controller.abort(new Error("Client disconnected"));
+		}
+	});
 	next();
 }

@@ -51,61 +51,81 @@ export const createTicket: ValidatedAuthRequestHandler<
 	typeof createTicketSchema
 > = async (req, res) => {
 	const id = res.locals.validated.params.id;
-	const result = await db.transaction(async (tx) => {
-		const requestedTicketType = await tx.query.ticketType.findFirst({
-			where: {
-				id: id,
-			},
-			with: {
-				event: true,
-			},
+	if (req.abortSignal?.aborted) {
+		return res
+			.status(StatusCodes.REQUEST_TIMEOUT)
+			.json(new ApiError(StatusCodes.REQUEST_TIMEOUT, "Request timeout."));
+	}
+	let result:
+		| { ok: false; status: StatusCodes; message: string }
+		| { ok: true; data: typeof ticket.$inferSelect | undefined };
+	try {
+		result = await db.transaction(async (tx) => {
+			const requestedTicketType = await tx.query.ticketType.findFirst({
+				where: {
+					id: id,
+				},
+				with: {
+					event: true,
+				},
+			});
+			if (!requestedTicketType) {
+				return {
+					ok: false as const,
+					status: StatusCodes.NOT_FOUND,
+					message: "Ticket type not found.",
+				};
+			}
+			const requestedEvent = requestedTicketType.event;
+			if (
+				requestedEvent &&
+				requestedEvent.salesEndDay.valueOf() < Date.now().valueOf()
+			) {
+				return {
+					ok: false as const,
+					status: StatusCodes.BAD_REQUEST,
+					message: "Sales end day has passed for the requested event.",
+				};
+			}
+			const [updatedTicketType] = await tx
+				.update(ticketType)
+				.set({
+					totalAvailable: sql`${ticketType.totalAvailable} - 1`,
+					totalSold: sql`${ticketType.totalSold} + 1`,
+				})
+				.where(and(eq(ticketType.id, id), gt(ticketType.totalAvailable, 0)))
+				.returning();
+			if (!updatedTicketType) {
+				return {
+					ok: false as const,
+					status: StatusCodes.CONFLICT,
+					message: "All tickets of this type are sold.",
+				};
+			}
+			const [createdTicket] = await tx
+				.insert(ticket)
+				.values({
+					ticketTypeId: id,
+					userId: req.user.id,
+					code: nanoid(10),
+				})
+				.returning();
+			if (req.abortSignal?.aborted) {
+				tx.rollback();
+			}
+			return {
+				ok: true as const,
+				data: createdTicket,
+			};
 		});
-		if (!requestedTicketType) {
-			return {
-				ok: false as const,
-				status: StatusCodes.NOT_FOUND,
-				message: "Ticket type not found.",
-			};
+	} catch (err) {
+		if (req.abortSignal?.aborted) {
+			return res
+				.status(StatusCodes.REQUEST_TIMEOUT)
+				.json(new ApiError(StatusCodes.REQUEST_TIMEOUT, "Request timeout."));
 		}
-		const requestedEvent = requestedTicketType.event;
-		if (
-			requestedEvent &&
-			requestedEvent.salesEndDay.valueOf() < Date.now().valueOf()
-		) {
-			return {
-				ok: false as const,
-				status: StatusCodes.BAD_REQUEST,
-				message: "Sales end day has passed for the requested event.",
-			};
-		}
-		const [updatedTicketType] = await tx
-			.update(ticketType)
-			.set({
-				totalAvailable: sql`${ticketType.totalAvailable} - 1`,
-				totalSold: sql`${ticketType.totalSold} + 1`,
-			})
-			.where(and(eq(ticketType.id, id), gt(ticketType.totalAvailable, 0)))
-			.returning();
-		if (!updatedTicketType) {
-			return {
-				ok: false as const,
-				status: StatusCodes.CONFLICT,
-				message: "All tickets of this type are sold.",
-			};
-		}
-		const [createdTicket] = await tx
-			.insert(ticket)
-			.values({
-				ticketTypeId: id,
-				userId: req.user.id,
-				code: nanoid(10),
-			})
-			.returning();
-		return {
-			ok: true as const,
-			data: createdTicket,
-		};
-	});
+		throw err;
+	}
 	if (!result.ok) {
 		return res
 			.status(result.status)
@@ -132,17 +152,20 @@ export const validateTicket: ValidatedAuthRequestHandler<
 			},
 		},
 	});
+	if (!requestedEvent)
+		return res
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Event not found."));
 	if (
-		!requestedEvent ||
-		(requestedEvent.adminId !== req.user.id &&
-			requestedEvent.staff.length === 0)
+		requestedEvent.adminId !== req.user.id &&
+		requestedEvent.staff.length === 0
 	)
 		return res
-			.status(StatusCodes.UNAUTHORIZED)
+			.status(StatusCodes.FORBIDDEN)
 			.json(
 				new ApiError(
-					StatusCodes.UNAUTHORIZED,
-					"Unauthorized to validate tickets for event with given event id. Or event not found.",
+					StatusCodes.FORBIDDEN,
+					"Forbidden: you are not authorized to validate tickets for this event.",
 				),
 			);
 	const data = await db.query.ticketType.findFirst({
@@ -174,14 +197,35 @@ export const validateTicket: ValidatedAuthRequestHandler<
 					`Ticket already used on ${requestedTicket.usedAt?.toString()}`,
 				),
 			);
-	const [markedTicket] = await db
-		.update(ticket)
-		.set({
-			isUsed: true,
-			usedAt: new Date(),
-		})
-		.where(and(eq(ticket.id, requestedTicket.id), eq(ticket.isUsed, false)))
-		.returning();
+	if (req.abortSignal?.aborted) {
+		return res
+			.status(StatusCodes.REQUEST_TIMEOUT)
+			.json(new ApiError(StatusCodes.REQUEST_TIMEOUT, "Request timeout."));
+	}
+	let markedTicket: typeof ticket.$inferSelect | undefined;
+	try {
+		markedTicket = await db.transaction(async (tx) => {
+			const [updated] = await tx
+				.update(ticket)
+				.set({
+					isUsed: true,
+					usedAt: new Date(),
+				})
+				.where(and(eq(ticket.id, requestedTicket.id), eq(ticket.isUsed, false)))
+				.returning();
+			if (req.abortSignal?.aborted) {
+				tx.rollback();
+			}
+			return updated;
+		});
+	} catch (err) {
+		if (req.abortSignal?.aborted) {
+			return res
+				.status(StatusCodes.REQUEST_TIMEOUT)
+				.json(new ApiError(StatusCodes.REQUEST_TIMEOUT, "Request timeout."));
+		}
+		throw err;
+	}
 	if (!markedTicket) {
 		const latestTicket = await db.query.ticket.findFirst({
 			where: {

@@ -17,16 +17,19 @@ export const createTicketType: ValidatedAuthRequestHandler<
 	const requestedEvent = await db.query.event.findFirst({
 		where: {
 			id: body.id,
-			adminId: req.user.id,
 		},
 	});
 	if (!requestedEvent)
 		return res
-			.status(StatusCodes.UNAUTHORIZED)
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Event not found."));
+	if (requestedEvent.adminId !== req.user.id)
+		return res
+			.status(StatusCodes.FORBIDDEN)
 			.json(
 				new ApiError(
-					StatusCodes.UNAUTHORIZED,
-					"Unauthorized to create ticket type for this event. Or event not found.",
+					StatusCodes.FORBIDDEN,
+					"Only the event admin can create ticket types for this event.",
 				),
 			);
 	const [createdTicketType] = await db
@@ -47,21 +50,26 @@ export const updateTicketTypeById: ValidatedAuthRequestHandler<
 	typeof updateTicketTypeByIdSchema
 > = async (req, res) => {
 	const { body, params } = res.locals.validated;
-	const requestedEvent = await db.query.event.findFirst({
+	const existingTicketType = await db.query.ticketType.findFirst({
 		where: {
-			ticketTypes: {
-				id: params.id,
-			},
-			adminId: req.user.id,
+			id: params.id,
+		},
+		with: {
+			event: true,
 		},
 	});
-	if (!requestedEvent) {
+	if (!existingTicketType) {
 		return res
-			.status(StatusCodes.UNAUTHORIZED)
+			.status(StatusCodes.NOT_FOUND)
+			.json(new ApiError(StatusCodes.NOT_FOUND, "Ticket type not found."));
+	}
+	if (existingTicketType.event?.adminId !== req.user.id) {
+		return res
+			.status(StatusCodes.FORBIDDEN)
 			.json(
 				new ApiError(
-					StatusCodes.UNAUTHORIZED,
-					"Unauthorized to edit this ticket type. Or ticket type not found.",
+					StatusCodes.FORBIDDEN,
+					"Only the event admin can edit this ticket type.",
 				),
 			);
 	}

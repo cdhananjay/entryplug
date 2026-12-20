@@ -2,7 +2,7 @@ import z from "zod";
 
 const paginatedQuery = z.object({
 	page: z.coerce.number().int().min(1).default(1),
-	offset: z.coerce.number().int().min(0).max(10).default(0),
+	offset: z.coerce.number().int().min(0).max(9).default(0),
 });
 
 export const getOwnedTicketsSchema = z.object({
