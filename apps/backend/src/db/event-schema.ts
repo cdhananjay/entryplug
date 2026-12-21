@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
 	check,
 	index,
@@ -8,7 +9,6 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
-import { sql } from "drizzle-orm";
 
 export const event = pgTable(
 	"event",
@@ -26,6 +26,8 @@ export const event = pgTable(
 	(table) => [
 		index("admin_id_idx").on(table.adminId),
 		index("slug_idx").on(table.slug),
+		index("name_search_index").using("gin", table.name.op("gin_trgm_ops")),
+		index("venue_search_index").using("gin", table.venue.op("gin_trgm_ops")),
 		check(
 			"sales_end_before_or_on_event_date_time_check",
 			sql`${table.salesEndDay} <= ${table.dateTime}`,

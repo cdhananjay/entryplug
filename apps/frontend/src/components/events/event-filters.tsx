@@ -3,19 +3,13 @@
 import { MapPin, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export type DateFilter = "all" | "today" | "week" | "month";
-export type PriceFilter = "all" | "free" | "under25" | "25to100" | "over100";
-export type SortOption = "soonest" | "price_asc" | "price_desc" | "name";
+export type SortOption = "" | "asc" | "desc";
 
 type EventFiltersProps = {
   search: string;
   onSearchChange: (value: string) => void;
   location: string;
   onLocationChange: (value: string) => void;
-  dateFilter: DateFilter;
-  onDateFilterChange: (value: DateFilter) => void;
-  priceFilter: PriceFilter;
-  onPriceFilterChange: (value: PriceFilter) => void;
   sortBy: SortOption;
   onSortByChange: (value: SortOption) => void;
   onReset: () => void;
@@ -27,10 +21,6 @@ export function EventFilters({
   onSearchChange,
   location,
   onLocationChange,
-  dateFilter,
-  onDateFilterChange,
-  priceFilter,
-  onPriceFilterChange,
   sortBy,
   onSortByChange,
   onReset,
@@ -39,8 +29,8 @@ export function EventFilters({
   return (
     <div className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
       <div className="grid gap-3 md:grid-cols-12">
-        {/* Search */}
-        <div className="relative md:col-span-4">
+        {/* Name */}
+        <div className="relative md:col-span-5">
           <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
             type="search"
@@ -52,8 +42,8 @@ export function EventFilters({
           />
         </div>
 
-        {/* Location */}
-        <div className="relative md:col-span-3">
+        {/* Venue */}
+        <div className="relative md:col-span-5">
           <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
@@ -65,52 +55,18 @@ export function EventFilters({
           />
         </div>
 
-        {/* Date */}
+        {/* Sort by date */}
         <div className="md:col-span-2">
           <select
-            aria-label="Filter by date"
-            value={dateFilter}
-            onChange={(e) => onDateFilterChange(e.target.value as DateFilter)}
+            aria-label="Order by"
+            value={sortBy}
+            onChange={(e) => onSortByChange(e.target.value as SortOption)}
             className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <option value="all">Any date</option>
-            <option value="today">Today</option>
-            <option value="week">Next 7 days</option>
-            <option value="month">Next 30 days</option>
+            <option value="">Order by</option>
+            <option value="asc">Date ↑</option>
+            <option value="desc">Date ↓</option>
           </select>
-        </div>
-
-        {/* Price */}
-        <div className="md:col-span-2">
-          <select
-            aria-label="Filter by price"
-            value={priceFilter}
-            onChange={(e) => onPriceFilterChange(e.target.value as PriceFilter)}
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <option value="all">Any price</option>
-            <option value="free">Free</option>
-            <option value="under25">Under $25</option>
-            <option value="25to100">$25 – $100</option>
-            <option value="over100">$100+</option>
-          </select>
-        </div>
-
-        {/* Sort */}
-        <div className="md:col-span-1">
-          <div className="relative">
-            <select
-              aria-label="Sort events"
-              value={sortBy}
-              onChange={(e) => onSortByChange(e.target.value as SortOption)}
-              className="h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="soonest">Soonest</option>
-              <option value="price_asc">Price ↑</option>
-              <option value="price_desc">Price ↓</option>
-              <option value="name">A – Z</option>
-            </select>
-          </div>
         </div>
       </div>
 

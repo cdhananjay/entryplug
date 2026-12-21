@@ -22,7 +22,7 @@ Express 5 + Bun backend for event management, ticketing, and staff check-in, bac
 bun install          # Install dependencies
 bun run dev          # Start dev server with watch mode (src/server.ts)
 bun run start        # Start production server
-bun run db-push      # Push Drizzle schema to PostgreSQL
+bun run db-push      # Push Drizzle schema to PostgreSQL (requires pg_trgm extension)
 bun run check        # Run Biome lint & format checks (alias: bun run typecheck)
 bun run lint         # Lint with Biome
 bun run lint:fix     # Auto-fix Biome lint issues
@@ -72,12 +72,12 @@ erDiagram
 
 #### Event & Ticket Tables (`src/db/event-schema.ts`, `src/db/ticket-schema.ts`)
 
-| Table         | Key Columns                                                                                                                                                                           | Constraints / Indexes                                                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `event`       | `id` (uuid PK), `admin_id` (text FK -> `user.id`), `name`, `date_time` (timestamptz), `venue`, `sales_end_day` (timestamptz), `slug`                                                  | `slug` unique; `admin_id` cascade delete; `admin_id_idx`, `slug_idx`; CHECK `sales_end_day <= date_time`                                  |
-| `event_staff` | `event_id` (uuid FK -> `event.id`), `staff_id` (text FK -> `user.id`)                                                                                                                 | Composite PK `(event_id, staff_id)`; both cascade delete                                                                                  |
-| `ticket_type` | `id` (uuid PK), `name`, `price` (numeric), `total_available` (int), `total_sold` (int, default `0`), `event_id` (uuid FK -> `event.id`)                                               | `event_id` cascade delete; `ticket_types_event_idx`                                                                                       |
-| `ticket`      | `id` (uuid PK), `is_used` (bool, default `false`), `created_at`, `used_at?`, `ticket_type_id` (uuid FK -> `ticket_type.id`), `user_id` (text FK -> `user.id`), `code` (`varchar(10)`) | `code` unique; `ticket_type_id` restrict delete; `user_id` cascade delete; `ticket_code_idx`, `ticket_user_idx`, `ticket_ticket_type_idx` |
+| Table         | Key Columns                                                                                                                                                                           | Constraints / Indexes                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event`       | `id` (uuid PK), `admin_id` (text FK -> `user.id`), `name`, `date_time` (timestamptz), `venue`, `sales_end_day` (timestamptz), `slug`                                                  | `slug` unique; `admin_id` cascade delete; `admin_id_idx`, `slug_idx`, `name_search_index` & `venue_search_index` (`gin_trgm_ops`); CHECK `sales_end_day <= date_time` |
+| `event_staff` | `event_id` (uuid FK -> `event.id`), `staff_id` (text FK -> `user.id`)                                                                                                                 | Composite PK `(event_id, staff_id)`; both cascade delete                                                                                                              |
+| `ticket_type` | `id` (uuid PK), `name`, `price` (numeric), `total_available` (int), `total_sold` (int, default `0`), `event_id` (uuid FK -> `event.id`)                                               | `event_id` cascade delete; `ticket_types_event_idx`                                                                                                                   |
+| `ticket`      | `id` (uuid PK), `is_used` (bool, default `false`), `created_at`, `used_at?`, `ticket_type_id` (uuid FK -> `ticket_type.id`), `user_id` (text FK -> `user.id`), `code` (`varchar(10)`) | `code` unique; `ticket_type_id` restrict delete; `user_id` cascade delete; `ticket_code_idx`, `ticket_user_idx`, `ticket_ticket_type_idx`                             |
 
 ### Drizzle Relations
 
@@ -107,17 +107,17 @@ All health endpoints disable caching via `noCache`.
 
 ### Events (`/api/events`)
 
-| Method   | Path                     | Auth   | Params / Query / Body                           | Description & Responses                                                                                             |
-| -------- | ------------------------ | ------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/api/events`            | Public | Query: `page` (`>=1`), `offset` (`0..9`)        | Paginated list of all events with `ticketTypes` (`200`)                                                             |
-| `GET`    | `/api/events/id/:id`     | Public | Params: `id` (uuid)                             | Get event with `ticketTypes` (`200`, `404`)                                                                         |
-| `GET`    | `/api/events/slug/:slug` | Public | Params: `slug` (string)                         | Get event by slug with `ticketTypes` (`200`, `404`)                                                                 |
-| `GET`    | `/api/events/admin`      | User   | Query: `page`, `offset`                         | Paginated events owned by current user with `admin`, `staff`, `ticketTypes` (`200`)                                 |
-| `GET`    | `/api/events/staff`      | User   | Query: `page`, `offset`                         | Paginated events staffed by current user with `admin`, `ticketTypes` (`200`)                                        |
-| `POST`   | `/api/events`            | User   | Body: `{ name, venue, dateTime, salesEndDay }`  | Create event owned by current user with auto-generated `slug` (`201`, `400` if date checks fail)                    |
-| `POST`   | `/api/events/staff`      | Owner  | Query: `eventId` (uuid), `staffId` (min 1 char) | Assign user as event staff (`201` created, `204` already assigned, `403` not owner, `404` event/staff user missing) |
-| `PUT`    | `/api/events/:id`        | Owner  | Params: `id` (uuid); Body: `{ name, venue }`    | Update event `name` and `venue` (`200`, `403` not owner, `404` not found)                                           |
-| `DELETE` | `/api/events/:id`        | Owner  | Params: `id` (uuid)                             | Delete owned event (`204`, `403` not owner, `404` not found, `409` if event has issued tickets)                     |
+| Method   | Path                     | Auth   | Params / Query / Body                                                                    | Description & Responses                                                                                                                  |
+| -------- | ------------------------ | ------ | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/events`            | Public | Query: `page` (`>=1`), `offset` (`0..9`), `name?`, `venue?`, `byDate?` (`asc` \| `desc`) | Paginated list of events with `ticketTypes`, case-insensitive substring search via `pg_trgm`/`ILIKE`, and optional date ordering (`200`) |
+| `GET`    | `/api/events/id/:id`     | Public | Params: `id` (uuid)                                                                      | Get event with `ticketTypes` (`200`, `404`)                                                                                              |
+| `GET`    | `/api/events/slug/:slug` | Public | Params: `slug` (string)                                                                  | Get event by slug with `ticketTypes` (`200`, `404`)                                                                                      |
+| `GET`    | `/api/events/admin`      | User   | Query: `page`, `offset`                                                                  | Paginated events owned by current user with `admin`, `staff`, `ticketTypes` (`200`)                                                      |
+| `GET`    | `/api/events/staff`      | User   | Query: `page`, `offset`                                                                  | Paginated events staffed by current user with `admin`, `ticketTypes` (`200`)                                                             |
+| `POST`   | `/api/events`            | User   | Body: `{ name, venue, dateTime, salesEndDay }`                                           | Create event owned by current user with auto-generated `slug` (`201`, `400` if date checks fail)                                         |
+| `POST`   | `/api/events/staff`      | Owner  | Query: `eventId` (uuid), `staffId` (min 1 char)                                          | Assign user as event staff (`201` created, `204` already assigned, `403` not owner, `404` event/staff user missing)                      |
+| `PUT`    | `/api/events/:id`        | Owner  | Params: `id` (uuid); Body: `{ name, venue }`                                             | Update event `name` and `venue` (`200`, `403` not owner, `404` not found)                                                                |
+| `DELETE` | `/api/events/:id`        | Owner  | Params: `id` (uuid)                                                                      | Delete owned event (`204`, `403` not owner, `404` not found, `409` if event has issued tickets)                                          |
 
 ### Ticket Types (`/api/ticket-types`)
 

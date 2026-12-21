@@ -2,12 +2,10 @@
 
 import { Compass, RefreshCw } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { EventCard } from "@/components/events/event-card";
 import {
-  type DateFilter,
   EventFilters,
-  type PriceFilter,
   type SortOption,
 } from "@/components/events/event-filters";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,7 +13,6 @@ import { ErrorState } from "@/components/shared/error-state";
 import { EventGridSkeleton } from "@/components/shared/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { type Event, eventsApi, type Pagination } from "@/lib/api";
-import { filterAndSortEvents } from "@/lib/event-filtering";
 
 function EventsDiscoveryContent() {
   const searchParams = useSearchParams();
@@ -28,20 +25,43 @@ function EventsDiscoveryContent() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState(initialQuery);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialQuery);
   const [location, setLocation] = useState("");
-  const [dateFilter, setDateFilter] = useState<DateFilter>("all");
-  const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
-  const [sortBy, setSortBy] = useState<SortOption>("soonest");
+  const [debouncedLocation, setDebouncedLocation] = useState("");
+  const [sortBy, setSortBy] = useState<SortOption>("");
 
   useEffect(() => {
-    setSearch(searchParams.get("q") ?? "");
+    const q = searchParams.get("q") ?? "";
+    setSearch(q);
+    setDebouncedSearch(q);
+    setPage(1);
   }, [searchParams]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedLocation(location.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [location]);
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await eventsApi.list({ page, offset: 0 });
+      const res = await eventsApi.list({
+        page,
+        offset: 0,
+        name: debouncedSearch || undefined,
+        venue: debouncedLocation || undefined,
+        byDate: sortBy || undefined,
+      });
       setEvents(res.data ?? []);
       setPagination(res.pagination);
     } catch (err) {
@@ -49,38 +69,38 @@ function EventsDiscoveryContent() {
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [page, debouncedSearch, debouncedLocation, sortBy]);
 
   useEffect(() => {
     loadEvents();
   }, [loadEvents]);
 
-  const filteredEvents = useMemo(
-    () =>
-      filterAndSortEvents(events, {
-        search,
-        location,
-        dateFilter,
-        priceFilter,
-        sortBy,
-      }),
-    [events, search, location, dateFilter, priceFilter, sortBy],
+  const hasActiveFilters = Boolean(
+    search.trim() || location.trim() || sortBy !== "",
   );
 
-  const hasActiveFilters = Boolean(
-    search.trim() ||
-      location.trim() ||
-      dateFilter !== "all" ||
-      priceFilter !== "all" ||
-      sortBy !== "soonest",
-  );
+  function handleSearchChange(value: string) {
+    setSearch(value);
+    setPage(1);
+  }
+
+  function handleLocationChange(value: string) {
+    setLocation(value);
+    setPage(1);
+  }
+
+  function handleSortByChange(value: SortOption) {
+    setSortBy(value);
+    setPage(1);
+  }
 
   function resetFilters() {
     setSearch("");
+    setDebouncedSearch("");
     setLocation("");
-    setDateFilter("all");
-    setPriceFilter("all");
-    setSortBy("soonest");
+    setDebouncedLocation("");
+    setSortBy("");
+    setPage(1);
   }
 
   const totalPages = Math.max(1, pagination?.totalPages ?? 1);
@@ -111,15 +131,11 @@ function EventsDiscoveryContent() {
 
       <EventFilters
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={handleSearchChange}
         location={location}
-        onLocationChange={setLocation}
-        dateFilter={dateFilter}
-        onDateFilterChange={setDateFilter}
-        priceFilter={priceFilter}
-        onPriceFilterChange={setPriceFilter}
+        onLocationChange={handleLocationChange}
         sortBy={sortBy}
-        onSortByChange={setSortBy}
+        onSortByChange={handleSortByChange}
         onReset={resetFilters}
         hasActiveFilters={hasActiveFilters}
       />
@@ -132,7 +148,7 @@ function EventsDiscoveryContent() {
           message={error}
           onRetry={loadEvents}
         />
-      ) : filteredEvents.length === 0 ? (
+      ) : events.length === 0 ? (
         <EmptyState
           icon={Compass}
           title={
@@ -142,7 +158,7 @@ function EventsDiscoveryContent() {
           }
           description={
             hasActiveFilters
-              ? "Try broadening your search, date, or price range."
+              ? "Try broadening your event name or venue search."
               : "Check back soon for newly published events."
           }
           action={
@@ -159,17 +175,15 @@ function EventsDiscoveryContent() {
             <span>
               Showing{" "}
               <strong className="font-semibold text-foreground">
-                {filteredEvents.length}
+                {events.length}
               </strong>{" "}
-              {filteredEvents.length === 1 ? "event" : "events"}
-              {pagination && !hasActiveFilters
-                ? ` of ${pagination.totalItems} total`
-                : ""}
+              {events.length === 1 ? "event" : "events"}
+              {pagination ? ` of ${pagination.totalItems} total` : ""}
             </span>
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredEvents.map((ev) => (
+            {events.map((ev) => (
               <EventCard key={ev.id} event={ev} />
             ))}
           </div>

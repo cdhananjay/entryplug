@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ilike } from "drizzle-orm";
 import { StatusCodes } from "http-status-codes";
 import { nanoid } from "nanoid";
 import slugify from "slugify";
@@ -24,20 +24,48 @@ import type {
 import { ApiError } from "../util/api-error";
 import { ApiResponse, PaginatedApiResponse } from "../util/api-response";
 
+// Escape SQL LIKE wildcards (%, _, \) so user input is matched literally.
+function escapeLike(term: string): string {
+	let escaped = "";
+	for (const char of term) {
+		if (char === "\\" || char === "%" || char === "_") {
+			escaped += "\\";
+		}
+		escaped += char;
+	}
+	return escaped;
+}
+
 export const getAllEvents: ValidatedRequestHandler<
 	typeof getAllEventsSchema
 > = async (_req, res) => {
-	const { page, offset } = res.locals.validated.query;
+	const { page, offset, name, venue, byDate } = res.locals.validated.query;
+
+	const nameTerm = name?.trim();
+	const venueTerm = venue?.trim();
+	const namePattern = nameTerm ? `%${escapeLike(nameTerm)}%` : undefined;
+	const venuePattern = venueTerm ? `%${escapeLike(venueTerm)}%` : undefined;
+
 	const [totalEvents, requestedEvents] = await Promise.all([
-		db.$count(event),
+		db.$count(
+			event,
+			and(
+				namePattern ? ilike(event.name, namePattern) : undefined,
+				venuePattern ? ilike(event.venue, venuePattern) : undefined,
+			),
+		),
 		db.query.event.findMany({
-			with: {
-				ticketTypes: true,
+			where: {
+				...(namePattern ? { name: { ilike: namePattern } } : {}),
+				...(venuePattern ? { venue: { ilike: venuePattern } } : {}),
 			},
+			with: { ticketTypes: true },
 			offset: (page - 1) * 10 + offset,
 			limit: 10,
+			orderBy: { ...(byDate ? { dateTime: byDate } : {}), id: "asc" },
 		}),
 	]);
+
 	const totalPages = Math.ceil(totalEvents / 10);
 	return res.status(StatusCodes.OK).json(
 		new PaginatedApiResponse(

@@ -122,7 +122,7 @@ export async function request<T>(
 
 export async function requestPaginated<T>(
   path: string,
-  query: ListQuery = {},
+  query: ListQuery & Record<string, string | number | undefined> = {},
   options: RequestInit = {},
 ): Promise<PaginatedResult<T | null>> {
   const page = query.page ?? 1;
@@ -131,6 +131,13 @@ export async function requestPaginated<T>(
     page: String(page),
     offset: String(offset),
   });
+  for (const [key, value] of Object.entries(query)) {
+    if (key === "page" || key === "offset" || value === undefined) continue;
+    const str = String(value).trim();
+    if (str) {
+      params.set(key, str);
+    }
+  }
   const body = await requestRaw<PaginatedApiResponse<T>>(
     `${path}?${params.toString()}`,
     options,

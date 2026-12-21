@@ -3,6 +3,7 @@ import type {
   CreateEventInput,
   CreateTicketTypeInput,
   Event,
+  EventsListQuery,
   ListQuery,
   PaginatedResult,
   Ticket,
@@ -12,7 +13,7 @@ import type {
 } from "./types";
 
 export const eventsApi = {
-  list: async (query?: ListQuery): Promise<PaginatedResult<Event[]>> => {
+  list: async (query?: EventsListQuery): Promise<PaginatedResult<Event[]>> => {
     const res = await requestPaginated<Event[]>("/events", query);
     return {
       data: res.data ?? [],

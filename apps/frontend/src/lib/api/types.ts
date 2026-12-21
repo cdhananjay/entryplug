@@ -26,6 +26,12 @@ export type ListQuery = {
   offset?: number;
 };
 
+export type EventsListQuery = ListQuery & {
+  name?: string;
+  venue?: string;
+  byDate?: "asc" | "desc";
+};
+
 export type ApiFieldError = {
   field: string;
   message: string;

@@ -6,7 +6,11 @@ const paginatedQuery = z.object({
 });
 
 export const getAllEventsSchema = z.object({
-	query: paginatedQuery,
+	query: paginatedQuery.extend({
+		name: z.string().optional(),
+		venue: z.string().optional(),
+		byDate: z.enum(["asc", "desc"]).optional(),
+	}),
 });
 
 export const getEventByIdSchema = z.object({
